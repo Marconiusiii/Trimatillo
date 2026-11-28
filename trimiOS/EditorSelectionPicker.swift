@@ -11,7 +11,7 @@ struct EditorSelectionPicker<Selection: RawRepresentable & CaseIterable & Hashab
 		_selection = selection
 	}
 
-	func makeUIView(context: Context) -> EditorSelectionButton { EditorSelectionButton(frame: .zero) }
+	func makeUIView(context: Context) -> EditorSelectionButton { EditorSelectionButton(type: .system) }
 
 	func updateUIView(_ button: EditorSelectionButton, context: Context) {
 		button.configure(title: title, options: Selection.allCases.map(\.rawValue), selected: selection.rawValue,
@@ -35,6 +35,7 @@ final class EditorSelectionButton: UIButton {
 	private var displayedOptions: [String] = []
 	private var displayedSelection = ""
 	private var menuVisible = false
+	private var returnFocus = false
 	private var pendingSelection: String?
 	private var choose: ((String) -> Void)?
 
@@ -45,6 +46,7 @@ final class EditorSelectionButton: UIButton {
 		preferredMenuElementOrder = .fixed
 		contentHorizontalAlignment = .leading
 		var appearance = UIButton.Configuration.plain()
+		appearance.indicator = .popup
 		appearance.titleAlignment = .leading
 		appearance.titleLineBreakMode = .byWordWrapping
 		appearance.subtitleLineBreakMode = .byWordWrapping
@@ -105,6 +107,7 @@ final class EditorSelectionButton: UIButton {
 
 	override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
 		menuVisible = true
+		returnFocus = UIAccessibility.isVoiceOverRunning
 		pendingSelection = nil
 		super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
 	}
@@ -119,6 +122,10 @@ final class EditorSelectionButton: UIButton {
 			if let choice { self.selectedValue = choice }
 			self.refreshSelection()
 			if let choice { self.choose?(choice) }
+			defer { self.returnFocus = false }
+			guard self.returnFocus, UIAccessibility.isVoiceOverRunning,
+				self.window != nil, !self.isHidden, self.isEnabled else { return }
+			UIAccessibility.post(notification: .layoutChanged, argument: self)
 		}
 		if let animator { animator.addCompletion(complete) } else { complete() }
 	}

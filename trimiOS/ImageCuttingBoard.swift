@@ -156,9 +156,7 @@ struct ImageAppearanceControls: View {
 		CompositingPercentSlider("Vertical Offset", value: $settings.vertical, range: -200...200)
 			.accessibilityHint("Adjusts vertical position of the image.")
 		CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
-		Picker("Blend Mode", selection: $settings.blend) {
-			ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-		}
+		EditorSelectionPicker("Blend Mode", selection: $settings.blend)
 		.accessibilityHint("Chooses how the image is composited")
 		Button("Reset Values") {
 			settings = ClipCompositing()

@@ -358,7 +358,7 @@ struct ClipCompositingSheet: View {
 			Form {
 				if project.sources.first(where: { $0.id == clip.sourceID })?.isStillImage == true { ImageSizingPicker(settings: $settings) }
 				CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
-				Picker("Blend Mode", selection: $settings.blend) { ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+				EditorSelectionPicker("Blend Mode", selection: $settings.blend)
 					.accessibilityHint("Chooses how the image is composited")
 				EditorSelectionPicker("Position", selection: $settings.position)
 				CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: { next in
