@@ -308,12 +308,12 @@ struct ProjectEditorView: View {
 			.onChange(of: pickingFile) { _, presented in if !presented && !fileImportStarted { focus = trigger } }
 			.sheet(item: $renaming, onDismiss: { renamingClip = false; renameFocused = false; focus = trigger }) { source in
 				NavigationStack {
-					Form { TextField("", text: $clipName).focused($renamingClip).accessibilityFocused($renameFocused).editorFieldLabel("Clip Name") }
+					Form { TextField("", text: $clipName).focused($renamingClip).accessibilityFocused($renameFocused).editorFieldLabel("Media Name") }
 						.dismissKeyboardToolbar(while: renamingClip) { renamingClip = false }
 						.editorListMargins()
 						.scrollContentBackground(.hidden)
 						.background(EditorTheme.workspace)
-						.navigationTitle("Rename Clip")
+						.navigationTitle("Rename Media")
 						.navigationBarTitleDisplayMode(.inline)
 						.toolbar {
 							ToolbarItem(placement: .cancellationAction) {
@@ -541,7 +541,7 @@ struct ProjectEditorView: View {
 			ForEach(project.sources) { source in
 				let actions = (source.generator == nil ? [] : [EditorMenuAction("Edit Generator") { openGenerator(source: source, rowID: source.id.uuidString) }]) + [
 					EditorMenuAction("Open Cutting Board") { openBoard(source, placement: nil) },
-					EditorMenuAction("Rename Clip") { beginRename(source) },
+					EditorMenuAction("Rename Media") { beginRename(source) },
 					deleteAction(source, rowID: source.id.uuidString)
 				] + (source.generator == nil ? [EditorMenuAction("Reconnect from Files") { pick(source.id, files: true) }, EditorMenuAction("Reconnect from Photos") { pick(source.id, files: false) }] : [])
 				Menu { EditorMenuAction.buttons(actions) } label: {
@@ -559,8 +559,7 @@ struct ProjectEditorView: View {
 					importFocus = nil
 				}
 			}
-		} label: { Text("Project Media").editorTouchRow(alignment: .leading) }
-		.accessibilityAddTraits(.isHeader)
+		} label: { Text("Project Media").editorTouchRow(alignment: .leading).accessibilityAddTraits(.isHeader) }
 		TimelineChooser(selection: Binding(get: { pendingEditorTrack ?? activeTrack }, set: selectEditorTrack), options: project.editorTimelines, title: \.title)
 			.id("editor-timeline-chooser")
 			.transaction { $0.animation = nil }
@@ -1347,7 +1346,7 @@ struct ProjectEditorView: View {
 		let name = clipName.trimmingCharacters(in: .whitespacesAndNewlines)
 		next.sources[index].projectName = name == source.name ? nil : name
 		renaming = nil
-		if project != next { commit(next, action: "Rename Clip") }
+		if project != next { commit(next, action: "Rename Media") }
 	}
 
 	private func sourcePicker(_ title: String, source: UUID?) -> some View {

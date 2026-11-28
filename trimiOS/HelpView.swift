@@ -122,6 +122,7 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. Parts outside the frame are cropped.",
 				"Choose Center, an edge, or a corner with Position. Scale resizes the image around that position. Horizontal Offset and Vertical Offset move it across the frame. Transparent margins count as part of the image.",
 				"Leave Transparent Background on to layer the image over footage. Turn it off and choose Background Color to fill the frame behind the image, including transparent areas. Opacity adjusts the whole image clip; Blend Mode combines it with the tracks below.",
+				"Enter percentages for Scale, Horizontal Offset, Vertical Offset, and Opacity. With VoiceOver, swipe up or down on a field to adjust it by 10 percentage points. Double-tap to type a precise value. Negative horizontal offsets move left; positive values move right. Negative vertical offsets move down; positive values move up.",
 				"Choose Append to create the image clip at the end of the current video track. Use Add at Playhead to insert, overwrite, or add it to a new video track. Each added clip keeps its own duration and appearance."
 			]), HelpSection("Edit an image clip", numbered: true, [
 				"Open a timeline image clip's Video Cutting Board to play and trim it. Choose Image Settings in Edit Actions to change its duration, background, sizing, or position.",
@@ -131,6 +132,13 @@ private enum HelpTopic: String, CaseIterable {
 			]), HelpSection("Edit a generated clip", numbered: true, [
 				"Open a generated timeline clip's accessibility actions or menu and choose Edit Generator. Change its text or appearance. Other copies retain their own settings.",
 				"Edit Generator in Project Media changes the source settings for copies that have not received their own generator edits. Use the Cutting Board to trim a generated clip and Save Changes to update it on the timeline."
+			]), HelpSection("Blend modes", [
+				"Normal places the image over the tracks below. Use it for photos, titles, and logos; transparent areas reveal the underlying footage.",
+				"Multiply darkens the underlying footage with the image's colors. White leaves the footage unchanged, and black makes it black. Use it for shadows or dark textures.",
+				"Screen lightens the underlying footage. Black leaves it unchanged, and white makes it white. Use it for light or smoke effects with a black background.",
+				"Overlay darkens dark areas and lightens light areas in the underlying footage, increasing contrast. Use it to blend a texture into footage.",
+				"Add combines the brightness of both layers, creating a stronger lightening effect. Use it for glows or light effects; bright areas can become white.",
+				"Subtract removes the image's color values from the underlying footage, darkening it and potentially changing its colors. Black leaves the footage unchanged. Use it for darkening or contrasting color effects."
 			]), HelpSection("Layer clips", numbered: true, [
 				"Place the title or other visual clip on a video track above the footage. Open the timeline clip in the Cutting Board, then choose Edit Actions and Compositing.",
 				"Opacity controls how much of the clip is visible. Blend Mode combines its colors with the tracks below. Scale changes the clip size; Position and the horizontal and vertical offsets place it within the project frame.",
@@ -265,9 +273,9 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Step Back or Step Forward to move one project frame. In the Actions rotor, choose the 10-frame action or the previous or next edit point. Double-tap to use that action again while the button stays focused.",
 				"Previous Edit Point and Next Edit Point move between clip boundaries on the selected track, project markers, Start, and End. VoiceOver identifies the clip at a boundary and reads the position. Where two clips meet, it names the clip that begins there.",
 				"Choose Mark In or Mark Out to set a marker. Its actions let you go to it or clear it. Pressing the marker button at its marked position also clears it. Opening a project clears its previous In and Out markers."
-			]), HelpSection("Name a project clip", numbered: true, [
-				"Expand Project Media. Open the imported clip's menu or actions and choose Rename Clip.",
-				"Clip Name is ready to edit. Enter the name to use for the source and its timeline clips.",
+			]), HelpSection("Name project media", numbered: true, [
+				"Expand Project Media. Open the source item's menu or actions and choose Rename Media.",
+				"Media Name is ready to edit. Enter the name to use for the source and its timeline clips.",
 				"Append a second passage from the same source. A clip named Interview becomes Interview A on the timeline, and the new passage is Interview B. Each clip keeps its letter when moved."
 			]), HelpSection("Full Screen Preview", numbered: true, [
 				"Pause or step to the picture you want to inspect. With VoiceOver, focus Video frame to explore the image.",

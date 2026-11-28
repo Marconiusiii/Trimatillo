@@ -85,8 +85,8 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	var imageTransparent: Bool?
 	var imageBackground: GeneratorColor?
 	enum Blend: String, Codable, CaseIterable {
-		case normal = "Normal", multiply = "Multiply", screen = "Screen", overlay = "Overlay"
-		var filter: String { switch self { case .normal: "CISourceOverCompositing"; case .multiply: "CIMultiplyBlendMode"; case .screen: "CIScreenBlendMode"; case .overlay: "CIOverlayBlendMode" } }
+		case normal = "Normal", multiply = "Multiply", screen = "Screen", overlay = "Overlay", add = "Add", subtract = "Subtract"
+		var filter: String { switch self { case .normal: "CISourceOverCompositing"; case .multiply: "CIMultiplyBlendMode"; case .screen: "CIScreenBlendMode"; case .overlay: "CIOverlayBlendMode"; case .add: "CIAdditionCompositing"; case .subtract: "CISubtractBlendMode" } }
 	}
 	var opacity = 100.0
 	var scale = 100.0

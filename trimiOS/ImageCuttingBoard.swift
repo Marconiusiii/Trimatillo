@@ -102,19 +102,25 @@ struct ImageAppearanceControls: View {
 	var body: some View {
 		Toggle("Transparent Background", isOn: Binding(get: { settings.imageTransparent ?? true }, set: { settings.imageTransparent = $0 }))
 		if settings.imageTransparent == false {
-			GeneratorColorButton(title: "Background Color", color: Binding(get: { settings.imageBackground ?? .black }, set: { settings.imageBackground = $0 }), willOpen: dismissKeyboard)
+			GeneratorColorButton(title: "Background Color", color: Binding(get: { settings.imageBackground ?? .black }, set: { settings.imageBackground = $0 }), willOpen: {
+				dismissKeyboard()
+				UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+			})
 		}
 		ImageSizingPicker(settings: $settings)
 		Picker("Position", selection: $settings.position) {
 			ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}
-		GeneratorSlider("Scale", value: $settings.scale, range: 1...400, unit: "%")
-		GeneratorSlider("Horizontal Offset", value: $settings.horizontal, range: -100...100, unit: "%")
-		GeneratorSlider("Vertical Offset", value: $settings.vertical, range: -100...100, unit: "%")
-		GeneratorSlider("Opacity", value: $settings.opacity, range: 0...100, unit: "%")
+		CompositingPercentField("Scale", value: $settings.scale, range: 1...400)
+		CompositingPercentField("Horizontal Offset", value: $settings.horizontal, range: -100...100)
+			.accessibilityHint("Adjusts horizontal position of the image.")
+		CompositingPercentField("Vertical Offset", value: $settings.vertical, range: -100...100)
+			.accessibilityHint("Adjusts vertical position of the image.")
+		CompositingPercentField("Opacity", value: $settings.opacity, range: 0...100)
 		Picker("Blend Mode", selection: $settings.blend) {
 			ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}
+		.accessibilityHint("Chooses how the image is composited")
 	}
 }
 

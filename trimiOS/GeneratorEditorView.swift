@@ -244,6 +244,42 @@ struct GeneratorProjectPreview: View {
 	}
 }
 
+struct CompositingPercentField: View {
+	let title: String
+	@Binding var value: Double
+	let range: ClosedRange<Double>
+	@FocusState private var typing: Bool
+
+	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) {
+		self.title = title
+		_value = value
+		self.range = range
+	}
+
+	private var boundedValue: Binding<Double> {
+		Binding(get: { value }, set: { proposed in
+			guard proposed.isFinite else { return }
+			value = min(range.upperBound, max(range.lowerBound, proposed))
+		})
+	}
+
+	var body: some View {
+		TextField("", value: boundedValue, format: .number.precision(.fractionLength(0...2)).grouping(.never))
+			.keyboardType(range.lowerBound < 0 ? .numbersAndPunctuation : .decimalPad)
+			.focused($typing)
+			.accessibilityValue(value.formatted(.number.precision(.fractionLength(0...2))) + "%")
+			.accessibilityAdjustableAction { direction in
+				switch direction {
+				case .increment: boundedValue.wrappedValue = value + 10
+				case .decrement: boundedValue.wrappedValue = value - 10
+				@unknown default: break
+				}
+			}
+			.editorFieldLabel(title + " (%)")
+			.dismissKeyboardToolbar(while: typing) { typing = false }
+	}
+}
+
 struct ClipCompositingSheet: View {
 	let project: EditingProject
 	let clip: ProjectPlacement
@@ -267,12 +303,15 @@ struct ClipCompositingSheet: View {
 		NavigationStack {
 			Form {
 				if project.sources.first(where: { $0.id == clip.sourceID })?.isStillImage == true { ImageSizingPicker(settings: $settings) }
-				GeneratorSlider("Opacity", value: $settings.opacity, range: 0...100, unit: "%")
+				CompositingPercentField("Opacity", value: $settings.opacity, range: 0...100)
 				Picker("Blend Mode", selection: $settings.blend) { ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+					.accessibilityHint("Chooses how the image is composited")
 				Picker("Position", selection: $settings.position) { ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-				GeneratorSlider("Scale", value: $settings.scale, range: 1...400, unit: "%")
-				GeneratorSlider("Horizontal Offset", value: $settings.horizontal, range: -100...100, unit: "%")
-				GeneratorSlider("Vertical Offset", value: $settings.vertical, range: -100...100, unit: "%")
+				CompositingPercentField("Scale", value: $settings.scale, range: 1...400)
+				CompositingPercentField("Horizontal Offset", value: $settings.horizontal, range: -100...100)
+					.accessibilityHint("Adjusts horizontal position of the image.")
+				CompositingPercentField("Vertical Offset", value: $settings.vertical, range: -100...100)
+					.accessibilityHint("Adjusts vertical position of the image.")
 				Button("Preview") { preview = true }.accessibilityFocused($previewFocused)
 				Button("Reset Compositing") { settings = ClipCompositing() }
 			}
