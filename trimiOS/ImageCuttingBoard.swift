@@ -113,14 +113,14 @@ struct ImageAppearanceControls: View {
 		Picker("Position", selection: $settings.position) {
 			ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}
-		CompositingPercentField("Scale", value: Binding(get: { settings.scale }, set: {
+		CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: {
 			settings.setScale($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize), still: true)
 		}), range: 0...400)
-		CompositingPercentField("Horizontal Offset", value: $settings.horizontal)
+		CompositingPercentSlider("Horizontal Offset", value: $settings.horizontal)
 			.accessibilityHint("Adjusts horizontal position of the image.")
-		CompositingPercentField("Vertical Offset", value: $settings.vertical)
+		CompositingPercentSlider("Vertical Offset", value: $settings.vertical)
 			.accessibilityHint("Adjusts vertical position of the image.")
-		CompositingOpacitySlider(value: $settings.opacity)
+		CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
 		Picker("Blend Mode", selection: $settings.blend) {
 			ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}
