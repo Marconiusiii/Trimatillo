@@ -293,7 +293,9 @@ final class CuttingBoardSession: ObservableObject {
 		let bounds = CGRect(origin: .zero, size: size)
 		let rendered = image.composited(over: CIImage(color: .black)).cropped(to: bounds)
 		let video = AVMutableVideoComposition()
-		video.customVideoCompositorClass = StillPreviewCompositor.self
+		let hdr = MediaQuality.imageNeedsHDR(originalStillImage ?? image)
+		video.customVideoCompositorClass = hdr ? HDRStillPreviewCompositor.self : StillPreviewCompositor.self
+		if hdr { MediaExportSupport.configureHDR(video) }
 		video.instructions = [StillPreviewInstruction(image: rendered, duration: originalDuration)]
 		video.renderSize = size
 		video.frameDuration = frame
@@ -1491,12 +1493,21 @@ nonisolated private final class StillPreviewInstruction: NSObject, AVVideoCompos
 	}
 }
 
-nonisolated private final class StillPreviewCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
-	var sourcePixelBufferAttributes: [String: any Sendable]? { [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA] }
+nonisolated private class StillPreviewCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
+	class var rendersHDR: Bool { false }
+	var supportsHDRSourceFrames: Bool { Self.rendersHDR }
+	var supportsWideColorSourceFrames: Bool { Self.rendersHDR }
+	var sourcePixelBufferAttributes: [String: any Sendable]? { [kCVPixelBufferPixelFormatTypeKey as String: Self.rendersHDR ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA] }
 	var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] {
-		[kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true]
+		[kCVPixelBufferPixelFormatTypeKey as String: Self.rendersHDR ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true]
 	}
-	private let context = CIContext(options: [.cacheIntermediates: false])
+	private let context: CIContext
+	override init() {
+		context = CIContext(options: Self.rendersHDR
+			? [.workingColorSpace: MediaExportSupport.hdrWorkingSpace, .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]
+			: [.cacheIntermediates: false])
+		super.init()
+	}
 	private let queue = DispatchQueue(label: "com.marconius.trimato.still-preview")
 	private let lock = NSLock()
 	private var generation = 0
@@ -1509,9 +1520,14 @@ nonisolated private final class StillPreviewCompositor: NSObject, AVVideoComposi
 			autoreleasepool {
 				guard let instruction = request.videoCompositionInstruction as? StillPreviewInstruction,
 					let pixel = request.renderContext.newPixelBuffer() else { request.finish(with: CocoaError(.fileReadCorruptFile)); return }
-				context.render(instruction.image, to: pixel, bounds: CGRect(origin: .zero, size: request.renderContext.size), colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+				if Self.rendersHDR { MediaExportSupport.markHDR(pixel) }
+				context.render(instruction.image, to: pixel, bounds: CGRect(origin: .zero, size: request.renderContext.size), colorSpace: Self.rendersHDR ? MediaExportSupport.hdrColorSpace : CGColorSpace(name: CGColorSpace.sRGB))
 				request.finish(withComposedVideoFrame: pixel)
 			}
 		}
 	}
+}
+
+nonisolated private final class HDRStillPreviewCompositor: StillPreviewCompositor, @unchecked Sendable {
+	override class var rendersHDR: Bool { true }
 }

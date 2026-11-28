@@ -18,6 +18,8 @@ private struct ImagePlacementDraft: Identifiable {
 
 struct ImageCuttingBoard: View {
 	let request: SourceImageBoard
+	let previewStart: CMTime
+	let projectPreview: (Double, ClipCompositing) throws -> EditingProject
 	let close: () -> Void
 	let append: (Double, ClipCompositing) throws -> Void
 	let placementSheet: (Double, ClipCompositing, @escaping () -> Void) -> AnyView
@@ -26,14 +28,18 @@ struct ImageCuttingBoard: View {
 	@State private var preview: UIImage
 	@State private var renderedSettings: ClipCompositing
 	@State private var placement: ImagePlacementDraft?
+	@State private var previewProject: EditingProject?
+	@AccessibilityFocusState private var previewFocused: Bool
 	@State private var error: String?
 	@FocusState private var typing: Bool
 	@AccessibilityFocusState private var placementFocused: Bool
 
-	init(request: SourceImageBoard, close: @escaping () -> Void,
+	init(request: SourceImageBoard, previewStart: CMTime, projectPreview: @escaping (Double, ClipCompositing) throws -> EditingProject, close: @escaping () -> Void,
 		append: @escaping (Double, ClipCompositing) throws -> Void,
 		placementSheet: @escaping (Double, ClipCompositing, @escaping () -> Void) -> AnyView) {
 		self.request = request
+		self.previewStart = previewStart
+		self.projectPreview = projectPreview
 		self.close = close
 		self.append = append
 		self.placementSheet = placementSheet
@@ -54,10 +60,15 @@ struct ImageCuttingBoard: View {
 	var body: some View {
 		NavigationStack {
 			Form {
-				Image(uiImage: preview).resizable().scaledToFit()
+				Image(uiImage: preview).resizable().scaledToFit().allowedDynamicRange(.high)
 					.accessibilityLabel(request.source.displayName)
 				TextField("", text: $durationText).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
 				ImageAppearanceControls(settings: $settings, imageSize: request.image.extent.size, frameSize: request.size) { typing = false }
+				Button("Preview in Project") {
+					typing = false
+					do { previewProject = try projectPreview(try duration(), settings) }
+					catch { self.error = error.localizedDescription }
+				}.accessibilityFocused($previewFocused)
 				Button("Append") {
 					typing = false
 					do { try append(try duration(), settings) } catch { self.error = error.localizedDescription }
@@ -74,6 +85,9 @@ struct ImageCuttingBoard: View {
 				ToolbarItem(placement: .topBarLeading) { Button("Close", action: close) }
 				ToolbarItem(placement: .principal) { Text("Image Cutting Board").font(.headline).accessibilityAddTraits(.isHeader) }
 				ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Dismiss Keyboard") { typing = false } }
+			}
+			.sheet(item: $previewProject, onDismiss: { previewFocused = true }) { project in
+				GeneratorProjectPreview(project: project, start: previewStart, title: "Image Preview")
 			}
 			.sheet(item: $placement, onDismiss: { placementFocused = true }) { draft in
 				placementSheet(draft.seconds, draft.settings) { placement = nil }
@@ -116,6 +130,10 @@ struct ImageAppearanceControls: View {
 		CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: {
 			settings.setScale($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize), still: true)
 		}), range: 0...400)
+		CompositingPercentSlider("Rotation", value: Binding(get: { settings.rotation ?? 0 }, set: {
+			settings.setRotation($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize))
+		}), range: -180...180, unit: " degrees")
+		Toggle("Flip Horizontally", isOn: Binding(get: { settings.flippedHorizontally ?? false }, set: { settings.flippedHorizontally = $0 }))
 		CompositingPercentSlider("Horizontal Offset", value: $settings.horizontal, range: -200...200)
 			.accessibilityHint("Adjusts horizontal position of the image.")
 		CompositingPercentSlider("Vertical Offset", value: $settings.vertical, range: -200...200)
@@ -136,13 +154,14 @@ nonisolated enum ImageBoardRenderer {
 }
 
 private actor ImageBoardPreviewRenderer {
-	private let context = CIContext(options: [.cacheIntermediates: false])
+	private let context = CIContext(options: [.workingColorSpace: MediaExportSupport.hdrWorkingSpace, .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false])
 	func preview(_ image: CIImage, settings: ClipCompositing, size: CGSize) throws -> UIImage {
 		try Task.checkCancellation()
 		let bounds = CGRect(origin: .zero, size: size)
 		let scale = min(1, 1600 / max(size.width, size.height))
-		let rendered = settings.applyStill(image, rect: bounds).transformed(by: .init(scaleX: scale, y: scale))
-		guard let cg = context.createCGImage(rendered, from: rendered.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
+		var rendered = settings.applyStill(image, rect: bounds).transformed(by: .init(scaleX: scale, y: scale))
+		if #available(iOS 26.0, *) { rendered = rendered.settingContentHeadroom(max(1, image.contentHeadroom)) }
+		guard let cg = context.createCGImage(rendered, from: rendered.extent, format: .RGBAh, colorSpace: MediaExportSupport.hdrWorkingSpace) else {
 			throw ProjectFailure("Could not prepare the image preview. Close the Image Cutting Board and reopen the image.")
 		}
 		try Task.checkCancellation()

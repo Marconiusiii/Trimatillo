@@ -1023,6 +1023,7 @@ private struct ScrubAudioWindow {
 						access = try await source.open()
 						sources[source.id] = access
 						quality.include(try await MediaQuality.inspect(access.asset))
+						if let image = access.stillImage, MediaQuality.imageNeedsHDR(image) { quality.hdr = true }
 					}
 					guard try await access.asset.load(.duration) >= (clip.ranges.map { $0.range.end }.max() ?? .zero) else { throw CocoaError(.fileReadCorruptFile) }
 					for type in [AVMediaType.video, .audio] {

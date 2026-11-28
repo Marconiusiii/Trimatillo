@@ -84,6 +84,8 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	var imageSizing: ImageSizing?
 	var imageTransparent: Bool?
 	var imageBackground: GeneratorColor?
+	var rotation: Double?
+	var flippedHorizontally: Bool?
 	enum Blend: String, Codable, CaseIterable {
 		case normal = "Normal", multiply = "Multiply", screen = "Screen", overlay = "Overlay", add = "Add", subtract = "Subtract"
 		var filter: String { switch self { case .normal: "CISourceOverCompositing"; case .multiply: "CIMultiplyBlendMode"; case .screen: "CIScreenBlendMode"; case .overlay: "CIOverlayBlendMode"; case .add: "CIAdditionCompositing"; case .subtract: "CISubtractBlendMode" } }
@@ -94,7 +96,7 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	var vertical = 0.0
 	var position = GeneratorDefinition.Position.center
 	var blend = Blend.normal
-	var isValid: Bool { (0...100).contains(opacity) && (0...400).contains(scale) && horizontal.isFinite && vertical.isFinite && (imageBackground?.isValid ?? true) }
+	var isValid: Bool { (0...100).contains(opacity) && (0...400).contains(scale) && (-180...180).contains(rotation ?? 0) && horizontal.isFinite && vertical.isFinite && (imageBackground?.isValid ?? true) }
 
 	private func baseSize(_ size: CGSize, frame: CGSize, still: Bool) -> CGSize {
 		guard still else { return frame }
@@ -104,6 +106,12 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 		case .fill: max(frame.width / size.width, frame.height / size.height)
 		}
 		return CGSize(width: size.width * factor, height: size.height * factor)
+	}
+
+	private func rotatedSize(_ size: CGSize) -> CGSize {
+		let angle = (rotation ?? 0) * .pi / 180
+		let c = abs(cos(angle)), s = abs(sin(angle))
+		return CGSize(width: size.width * c + size.height * s, height: size.width * s + size.height * c)
 	}
 
 	// Position establishes the center at 100% scale. Scaling retains that origin.
@@ -116,7 +124,7 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	}
 
 	func positionedRect(imageSize: CGSize, frame: CGRect, still: Bool) -> CGRect {
-		let base = baseSize(imageSize, frame: frame.size, still: still)
+		let base = rotatedSize(baseSize(imageSize, frame: frame.size, still: still))
 		let width = base.width * scale / 100
 		let height = base.height * scale / 100
 		let cx = origin(length: frame.width, base: base.width, alignment: position.x)
@@ -129,8 +137,18 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	mutating func setScale(_ next: Double, imageSize: CGSize, frame: CGRect, still: Bool) {
 		let previous = positionedRect(imageSize: imageSize, frame: frame, still: still)
 		scale = next
+		preserveCenter(previous, imageSize: imageSize, frame: frame, still: still)
+	}
+
+	mutating func setRotation(_ next: Double, imageSize: CGSize, frame: CGRect) {
+		let previous = positionedRect(imageSize: imageSize, frame: frame, still: true)
+		rotation = next
+		preserveCenter(previous, imageSize: imageSize, frame: frame, still: true)
+	}
+
+	private mutating func preserveCenter(_ previous: CGRect, imageSize: CGSize, frame: CGRect, still: Bool) {
 		guard previous.midX.isFinite, previous.midY.isFinite else { return }
-		let base = baseSize(imageSize, frame: frame.size, still: still)
+		let base = rotatedSize(baseSize(imageSize, frame: frame.size, still: still))
 		let cx = origin(length: frame.width, base: base.width, alignment: position.x)
 		let cy = origin(length: frame.height, base: base.height, alignment: position.y)
 		let dx = previous.midX - frame.minX - cx
@@ -160,9 +178,14 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 		let target = positionedRect(imageSize: image.extent.size, frame: rect, still: still)
 		// Offscreen or unrepresentably distant images require no transform or allocation.
 		guard target.origin.x.isFinite, target.origin.y.isFinite, target.intersects(rect) else { return clear }
-		return image.transformed(by: .init(translationX: -image.extent.minX, y: -image.extent.minY))
-			.transformed(by: CGAffineTransform(scaleX: target.width / image.extent.width, y: target.height / image.extent.height)
-				.concatenating(.init(translationX: target.minX, y: target.minY))).cropped(to: rect)
+		let base = baseSize(image.extent.size, frame: rect.size, still: still)
+		let sx = base.width * scale / 100 / image.extent.width
+		let sy = base.height * scale / 100 / image.extent.height
+		let transform = CGAffineTransform(translationX: -image.extent.midX, y: -image.extent.midY)
+			.concatenating(.init(scaleX: flippedHorizontally == true ? -sx : sx, y: sy))
+			.concatenating(.init(rotationAngle: -(rotation ?? 0) * .pi / 180))
+			.concatenating(.init(translationX: target.midX, y: target.midY))
+		return image.transformed(by: transform).cropped(to: rect)
 	}
 
 	func apply(_ image: CIImage, rect: CGRect) -> CIImage {

@@ -252,6 +252,7 @@ struct ProjectSettingsForm: View {
 	@FocusState private var field: Field?
 	let project: EditingProject
 	let saving: Bool
+	let videoOnly: Bool
 	let submit: (EditingProject) throws -> Void
 	@State private var name = ""
 	@State private var resolution = ProjectResolutionChoice.sameAsMedia
@@ -264,9 +265,10 @@ struct ProjectSettingsForm: View {
 	@State private var seconds = 60.0
 	@State private var error: String?
 
-	init(project: EditingProject, saving: Bool, submit: @escaping (EditingProject) throws -> Void) {
+	init(project: EditingProject, saving: Bool, videoOnly: Bool = false, submit: @escaping (EditingProject) throws -> Void) {
 		self.project = project
 		self.saving = saving
+		self.videoOnly = videoOnly
 		self.submit = submit
 		_name = State(initialValue: project.name)
 		_target = State(initialValue: project.targetSeconds != nil)
@@ -285,11 +287,11 @@ struct ProjectSettingsForm: View {
 
 	var body: some View {
 		Form {
-			TextField("", text: $name)
-				.focused($field, equals: .name)
-				.editorFieldLabel("Project Name")
+			if !videoOnly {
+				TextField("", text: $name).focused($field, equals: .name).editorFieldLabel("Project Name")
+			}
 			Picker("Resolution", selection: $resolution) {
-				ForEach(ProjectResolutionChoice.allCases) { Text($0.label).tag($0) }
+				ForEach(ProjectResolutionChoice.allCases.filter { !videoOnly || $0 != .sameAsMedia }) { Text($0.label).tag($0) }
 			}
 			.onChange(of: resolution) { _, choice in
 				if let size = choice.dimensions {
@@ -314,14 +316,16 @@ struct ProjectSettingsForm: View {
 					.focused($field, equals: .rate)
 					.editorFieldLabel("Frames per Second")
 			}
-			Toggle("Use Set Project Duration", isOn: $target)
-			if target {
-				TextField("", value: $seconds, format: .number)
-					.keyboardType(.decimalPad)
-					.focused($field, equals: .duration)
-					.editorFieldLabel("Duration in Seconds")
+			if !videoOnly {
+				Toggle("Use Set Project Duration", isOn: $target)
+				if target {
+					TextField("", value: $seconds, format: .number)
+						.keyboardType(.decimalPad)
+						.focused($field, equals: .duration)
+						.editorFieldLabel("Duration in Seconds")
+				}
 			}
-			Button(saving ? "Save" : "Create") { apply() }
+			Button(videoOnly ? "Use Settings" : saving ? "Save" : "Create") { apply() }
 				.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 		}
 		.dismissKeyboardToolbar(while: field != nil) { field = nil }

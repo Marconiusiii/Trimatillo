@@ -246,11 +246,13 @@ struct GeneratorProjectPreview: View {
 
 struct CompositingPercentSlider: View {
 	let title: String
+	let unit: String
 	@Binding var value: Double
 	let range: ClosedRange<Double>
 
-	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) {
+	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, unit: String = "%") {
 		self.title = title
+		self.unit = unit
 		_value = value
 		self.range = range
 	}
@@ -258,21 +260,23 @@ struct CompositingPercentSlider: View {
 	var body: some View {
 		VStack(alignment: .leading) {
 			Text(title).accessibilityHidden(true)
-			CompositingSliderControl(title: title, value: $value, range: range)
+			CompositingSliderControl(title: title, unit: unit, value: $value, range: range)
 				.frame(minHeight: 44)
-			Text(value.formatted(.number.precision(.fractionLength(0))) + "%").accessibilityHidden(true)
+			Text(value.formatted(.number.precision(.fractionLength(0))) + unit).accessibilityHidden(true)
 		}
 	}
 }
 
 private struct CompositingSliderControl: UIViewRepresentable {
 	let title: String
+	let unit: String
 	@Binding var value: Double
 	let range: ClosedRange<Double>
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 
 	func makeUIView(context: Context) -> Control { Control() }
 	func updateUIView(_ slider: Control, context: Context) {
+		slider.unit = unit
 		slider.changed = { value = $0 }
 		slider.accessibilityLabel = title
 		slider.tintColor = UIColor(color.accent)
@@ -283,11 +287,12 @@ private struct CompositingSliderControl: UIViewRepresentable {
 			slider.value = Float(min(range.upperBound, max(range.lowerBound, value)))
 		}
 		// Preserve and report saved values until the user changes this control.
-		slider.accessibilityValue = value.formatted(.number.precision(.fractionLength(0))) + "%"
+		slider.accessibilityValue = value.formatted(.number.precision(.fractionLength(0))) + unit
 	}
 
 	final class Control: UISlider {
 		var changed: ((Double) -> Void)?
+		var unit = "%"
 		override init(frame: CGRect) {
 			super.init(frame: frame)
 			minimumValue = -200
@@ -298,7 +303,7 @@ private struct CompositingSliderControl: UIViewRepresentable {
 		@available(*, unavailable)
 		required init?(coder: NSCoder) { fatalError() }
 
-		func updateValue() { accessibilityValue = Double(value).formatted(.number.precision(.fractionLength(0))) + "%" }
+		func updateValue() { accessibilityValue = Double(value).formatted(.number.precision(.fractionLength(0))) + unit }
 		@objc private func sliderChanged() {
 			value = value.rounded()
 			updateValue()

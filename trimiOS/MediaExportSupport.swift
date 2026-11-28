@@ -7,6 +7,10 @@ nonisolated struct MediaQuality: Sendable {
 	var multichannelAudio = false
 	var needsAudioChoice: Bool { spatialAudio || multichannelAudio }
 
+	static func imageNeedsHDR(_ image: CIImage) -> Bool {
+		image.contentHeadroom > 1 || image.colorSpace?.isWideGamutRGB == true
+	}
+
 	static func inspect(_ asset: AVAsset) async throws -> Self {
 		var result = Self()
 		for track in try await asset.loadTracks(withMediaType: .video) {

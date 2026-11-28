@@ -20,7 +20,7 @@ extension ProjectMediaSource {
 			let width = properties[kCGImagePropertyPixelWidth] as? Int,
 			let height = properties[kCGImagePropertyPixelHeight] as? Int,
 			(1...16384).contains(width), (1...16384).contains(height), width * height <= 100_000_000,
-			let image = CIImage(data: data, options: [.applyOrientationProperty: true]), !image.extent.isEmpty else {
+			let image = CIImage(data: data, options: [.applyOrientationProperty: true, .expandToHDR: true]), !image.extent.isEmpty else {
 			throw ProjectFailure("Could not open the image. Choose a JPEG, PNG, or HEIF image up to 100 megapixels.")
 		}
 		return image
@@ -63,13 +63,8 @@ extension ProjectMediaSource {
 	}
 
 	@concurrent static func imagePreview(_ data: Data) async throws -> UIImage {
-		_ = try await decodedImage(data)
-		guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-			let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-				kCGImageSourceCreateThumbnailFromImageAlways: true,
-				kCGImageSourceCreateThumbnailWithTransform: true,
-				kCGImageSourceThumbnailMaxPixelSize: 1600] as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
-		return UIImage(cgImage: image)
+		let image = try await decodedImage(data)
+		return try await ImageBoardRenderer.preview(image, settings: ClipCompositing(), size: image.extent.size)
 	}
 }
 

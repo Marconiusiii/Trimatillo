@@ -298,7 +298,7 @@ private struct PhotoPreviewContent: View {
 		VStack(spacing: 0) {
 			if let failure = playback.failure { Text(failure).padding() }
 			else if playback.ready, let image = playback.clip?.image {
-				Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Image Preview")
+				Image(uiImage: image).resizable().scaledToFit().allowedDynamicRange(.high).accessibilityLabel("Image Preview")
 			}
 			else if playback.ready, let player = playback.player {
 				VideoPlayer(player: player).accessibilityAction(.magicTap) { playback.toggle() }

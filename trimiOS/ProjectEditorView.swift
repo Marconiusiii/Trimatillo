@@ -78,6 +78,8 @@ struct ProjectEditorView: View {
 	@ObservedObject var playback: ProjectPlayback
 	@Binding var board: ProjectBoard?
 	@Binding var imageBoard: SourceImageBoard?
+	@State private var imageSetupSource: ProjectMediaSource?
+	@State private var configuredImageSource: ProjectMediaSource?
 	@Binding var revision: Int
 	let preparedRevision: Int?
 	let saves: ProjectSaveQueue
@@ -204,7 +206,7 @@ struct ProjectEditorView: View {
 	}
 
 	private var workspacePage: some View {
-		ProjectEditorKeyboard(playback: playback, enabled: clipsBoard == nil && shifting == nil && generatorRequest == nil && deletingSource == nil && voiceInsertion == nil && movingToTime == nil && trackForMove == nil && confirmPacking == nil && descriptionEntry == nil && captionEntry == nil && !directTouch && projectSheet == nil && renaming == nil && fullScreenPreview == nil && board == nil && imageBoard == nil && effects == nil && transitionRequest == nil && !jumping && error == nil && !loading && !pickingPhoto && !pickingFile,
+		ProjectEditorKeyboard(playback: playback, enabled: clipsBoard == nil && shifting == nil && generatorRequest == nil && deletingSource == nil && voiceInsertion == nil && movingToTime == nil && trackForMove == nil && confirmPacking == nil && descriptionEntry == nil && captionEntry == nil && !directTouch && projectSheet == nil && renaming == nil && fullScreenPreview == nil && board == nil && imageBoard == nil && imageSetupSource == nil && effects == nil && transitionRequest == nil && !jumping && error == nil && !loading && !pickingPhoto && !pickingFile,
 			tool: tool, timeline: editorTimeline, undoShake: {
 				guard !undo.isEmpty else { return false }
 				history(back: true)
@@ -342,8 +344,28 @@ struct ProjectEditorView: View {
 			.fullScreenCover(item: $board, onDismiss: { focus = trigger }) { editing in
 				CuttingBoardKeyboard(session: editing.session, projectActions: boardActions(editing)) { board = nil }
 			}
+			.sheet(item: $imageSetupSource, onDismiss: {
+				if let source = configuredImageSource {
+					configuredImageSource = nil
+					openBoard(source, placement: nil)
+				} else { focus = trigger }
+			}) { source in
+				NavigationStack {
+					ProjectSettingsForm(project: imageSetupProject(source), saving: true, videoOnly: true) { next in
+						try save(next, action: "Project Settings")
+						configuredImageSource = source
+						imageSetupSource = nil
+					}
+					.toolbar {
+						ToolbarItem(placement: .cancellationAction) { Button("Cancel") { imageSetupSource = nil } }
+						ToolbarItem(placement: .principal) { Text("Project Video Settings").font(.headline).accessibilityAddTraits(.isHeader) }
+					}
+				}.editorAppearance()
+			}
 			.fullScreenCover(item: $imageBoard, onDismiss: { focus = trigger }) { editing in
-				ImageCuttingBoard(request: editing, close: { imageBoard = nil }, append: { seconds, settings in
+				ImageCuttingBoard(request: editing, previewStart: playback.position, projectPreview: { seconds, settings in
+					try imagePreviewProject(editing.source, seconds: seconds, settings: settings)
+				}, close: { imageBoard = nil }, append: { seconds, settings in
 					try placeImage(editing.source.id, seconds: seconds, settings: settings, mode: .append, track: imageDestination)
 				}, placementSheet: { seconds, settings, placed in
 					AnyView(PlacementSheet(tracks: project.tracks.filter { $0.kind == .video }, destination: imageDestination,
@@ -1464,6 +1486,10 @@ struct ProjectEditorView: View {
 	private func openBoard(_ source: ProjectMediaSource, placement: ProjectPlacement?, rowID: String? = nil) {
 		playback.releaseAudio()
 		trigger = rowID ?? (placement?.id ?? source.id).uuidString
+		if source.isStillImage, placement == nil, project.picture == nil {
+			imageSetupSource = source
+			return
+		}
 		openingImage = source.isStillImage && placement == nil
 		clipTask = Task {
 			defer { if !Task.isCancelled { clipTask = nil; openingImage = false } }
@@ -1492,6 +1518,29 @@ struct ProjectEditorView: View {
 				board = ProjectBoard(source: source, placement: placement, session: session)
 			} catch { if !Task.isCancelled { self.error = "Could not open " + source.displayName + ". Reconnect the clip in Project Media." } }
 		}
+	}
+
+	private func imageSetupProject(_ source: ProjectMediaSource) -> EditingProject {
+		var next = project
+		let portrait = (source.picture?.height ?? 0) > (source.picture?.width ?? 0)
+		next.picture = ProjectPicture(width: portrait ? 1080 : 1920, height: portrait ? 1920 : 1080,
+			frame: ProjectTime(CMTime(value: 1, timescale: 30)))
+		next.matchesMedia = false
+		return next
+	}
+
+	private func imagePreviewProject(_ original: ProjectMediaSource, seconds: Double, settings: ClipCompositing) throws -> EditingProject {
+		var next = project
+		var source = original
+		source.id = UUID()
+		source.duration = ProjectTime(seconds: seconds)
+		source.imageCompositing = settings
+		next.sources.append(source)
+		let track = TimelineTrack(id: UUID().uuidString, kind: .video, name: "Image Preview")
+		next.additionalTracks = (next.additionalTracks ?? []) + [track]
+		try next.place(source, ranges: [CMTimeRange(start: .zero, duration: source.duration.time)],
+			at: playback.position, on: track, mode: .append, omitAudio: true)
+		return next
 	}
 
 	private var imageDestination: TimelineTrack {
@@ -1599,7 +1648,7 @@ struct ProjectEditorView: View {
 		if let point = next.markOut, point.time > next.duration { next.markOut = nil }
 		next.cleanTransitions()
 		try next.validateTransitions()
-		next.version = 15
+		next.version = 16
 		try saves.enqueue(next, replacing: project)
 		undo.append(HistoryEntry(project: project, action: action))
 		redo.removeAll()
