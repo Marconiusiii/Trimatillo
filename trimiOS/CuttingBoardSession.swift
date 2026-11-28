@@ -1405,6 +1405,11 @@ extension CuttingBoardSession {
 }
 
 @MainActor enum ReverseAudioPlayback {
+	private static func enqueue(_ buffer: AVAudioPCMBuffer, on node: AVAudioPlayerNode) {
+		// Queue ahead without waiting for consumption; playback starts after enough audio is scheduled.
+		node.scheduleBuffer(buffer, completionHandler: nil)
+	}
+
 	static func run(from start: CMTime, speed: Double, asset: AVAsset, mix: AVAudioMix?, hasAudio: Bool,
 		engine: AVAudioEngine, node: AVAudioPlayerNode, format: AVAudioFormat, update: (CMTime) -> Void) async throws {
 		let scale: CMTimeScale = 48000
@@ -1426,7 +1431,7 @@ extension CuttingBoardSession {
 				try Task.checkCancellation()
 				guard let buffer = pcmBuffer(samples, format: format, reverseSpeed: speed) else { throw CocoaError(.fileReadCorruptFile) }
 				if !engine.isRunning { try engine.start() }
-				node.scheduleBuffer(buffer, completionHandler: nil)
+				enqueue(buffer, on: node)
 				scheduled += Int64(buffer.frameLength)
 				unread = first
 				if !node.isPlaying && (scheduled >= 16000 || unread == 0) { node.play() }

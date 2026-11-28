@@ -50,7 +50,8 @@ nonisolated final class TransitionInstruction: NSObject, AVVideoCompositionInstr
 }
 
 nonisolated class TransitionCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
-	var hdr: Bool { false }
+	class var rendersHDR: Bool { false }
+	var hdr: Bool { Self.rendersHDR }
 	var supportsHDRSourceFrames: Bool { hdr }
 	var supportsWideColorSourceFrames: Bool { hdr }
 	var sourcePixelBufferAttributes: [String: any Sendable]? {
@@ -61,13 +62,18 @@ nonisolated class TransitionCompositor: NSObject, AVVideoCompositing, @unchecked
 		 kCVPixelBufferMetalCompatibilityKey as String: true]
 	}
 	private let queue = DispatchQueue(label: "com.marconius.trimato.transitions")
-	nonisolated(unsafe) private lazy var context = CIContext(options: hdr
-		? [.workingColorSpace: MediaExportSupport.hdrWorkingSpace, .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]
-		: [.cacheIntermediates: false])
+	private let context: CIContext
 	private let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
 	private let lock = NSLock()
 	private let panels = NSCache<NSData, CIImage>()
 	private var generation = 0
+
+	override init() {
+		context = CIContext(options: Self.rendersHDR
+			? [.workingColorSpace: MediaExportSupport.hdrWorkingSpace, .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]
+			: [.cacheIntermediates: false])
+		super.init()
+	}
 
 	func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
 
@@ -266,5 +272,5 @@ extension AVMutableAudioMixInputParameters {
 }
 
 nonisolated final class HDRTransitionCompositor: TransitionCompositor, @unchecked Sendable {
-	override var hdr: Bool { true }
+	override class var rendersHDR: Bool { true }
 }
