@@ -57,7 +57,7 @@ struct ImageCuttingBoard: View {
 				Image(uiImage: preview).resizable().scaledToFit()
 					.accessibilityLabel(request.source.displayName)
 				TextField("", text: $durationText).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
-				ImageAppearanceControls(settings: $settings) { typing = false }
+				ImageAppearanceControls(settings: $settings, imageSize: request.image.extent.size, frameSize: request.size) { typing = false }
 				Button("Append") {
 					typing = false
 					do { try append(try duration(), settings) } catch { self.error = error.localizedDescription }
@@ -98,6 +98,8 @@ struct ImageCuttingBoard: View {
 
 struct ImageAppearanceControls: View {
 	@Binding var settings: ClipCompositing
+	let imageSize: CGSize
+	let frameSize: CGSize
 	var dismissKeyboard: () -> Void
 	var body: some View {
 		Toggle("Transparent Background", isOn: Binding(get: { settings.imageTransparent ?? true }, set: { settings.imageTransparent = $0 }))
@@ -111,12 +113,14 @@ struct ImageAppearanceControls: View {
 		Picker("Position", selection: $settings.position) {
 			ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}
-		CompositingPercentField("Scale", value: $settings.scale, range: 1...400)
-		CompositingPercentField("Horizontal Offset", value: $settings.horizontal, range: -100...100)
+		CompositingPercentField("Scale", value: Binding(get: { settings.scale }, set: {
+			settings.setScale($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize), still: true)
+		}), range: 0...400)
+		CompositingPercentField("Horizontal Offset", value: $settings.horizontal)
 			.accessibilityHint("Adjusts horizontal position of the image.")
-		CompositingPercentField("Vertical Offset", value: $settings.vertical, range: -100...100)
+		CompositingPercentField("Vertical Offset", value: $settings.vertical)
 			.accessibilityHint("Adjusts vertical position of the image.")
-		CompositingPercentField("Opacity", value: $settings.opacity, range: 0...100)
+		CompositingOpacitySlider(value: $settings.opacity)
 		Picker("Blend Mode", selection: $settings.blend) {
 			ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}

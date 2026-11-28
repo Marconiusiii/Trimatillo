@@ -84,7 +84,7 @@ nonisolated struct ProjectPicture: Codable, Equatable {
 
 nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 	var id = UUID()
-	var version = 14
+	var version = 15
 	var name: String
 	var picture: ProjectPicture?
 	var matchesMedia: Bool?
@@ -471,7 +471,7 @@ nonisolated enum ProjectLibrary {
 	static func load(_ url: URL) throws -> EditingProject {
 		var project = try JSONDecoder().decode(EditingProject.self, from: data(at: manifest(url)))
 		if let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent), id != project.id { throw CocoaError(.fileReadCorruptFile) }
-		guard (1...14).contains(project.version) else { throw ProjectFailure("Update Trimatillo to open this project.") }
+		guard (1...15).contains(project.version) else { throw ProjectFailure("Update Trimatillo to open this project.") }
 		try validate(project)
 		try project.validateTransitions()
 		if project.version < 3 { project.restoreAudioPartners() }
@@ -481,6 +481,28 @@ nonisolated enum ProjectLibrary {
 				project.setMagnetic(false, on: track)
 			}
 			project.version = 6
+		}
+		if project.version < 15 {
+			func migrated(_ settings: ClipCompositing, source: ProjectMediaSource) -> ClipCompositing {
+				guard let picture = project.picture ?? source.picture else { return settings }
+				let frame = CGSize(width: picture.width, height: picture.height)
+				let image = source.picture.map { CGSize(width: $0.width, height: $0.height) } ?? frame
+				var result = settings
+				result.migrateLegacyPosition(imageSize: image, frame: frame, still: source.isStillImage)
+				return result
+			}
+			for index in project.placements.indices {
+				if let settings = project.placements[index].compositing,
+					let source = project.sources.first(where: { $0.id == project.placements[index].sourceID }) {
+					project.placements[index].compositing = migrated(settings, source: source)
+				}
+			}
+			for index in project.sources.indices {
+				if let settings = project.sources[index].imageCompositing {
+					project.sources[index].imageCompositing = migrated(settings, source: project.sources[index])
+				}
+			}
+			project.version = 15
 		}
 		return project
 	}

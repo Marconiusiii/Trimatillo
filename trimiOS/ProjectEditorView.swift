@@ -1599,7 +1599,7 @@ struct ProjectEditorView: View {
 		if let point = next.markOut, point.time > next.duration { next.markOut = nil }
 		next.cleanTransitions()
 		try next.validateTransitions()
-		next.version = 14
+		next.version = 15
 		try saves.enqueue(next, replacing: project)
 		undo.append(HistoryEntry(project: project, action: action))
 		redo.removeAll()

@@ -247,10 +247,10 @@ struct GeneratorProjectPreview: View {
 struct CompositingPercentField: View {
 	let title: String
 	@Binding var value: Double
-	let range: ClosedRange<Double>
+	let range: ClosedRange<Double>?
 	@FocusState private var typing: Bool
 
-	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) {
+	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>? = nil) {
 		self.title = title
 		_value = value
 		self.range = range
@@ -259,7 +259,7 @@ struct CompositingPercentField: View {
 	private var boundedValue: Binding<Double> {
 		Binding(get: { value }, set: { proposed in
 			guard proposed.isFinite else { return }
-			value = min(range.upperBound, max(range.lowerBound, proposed))
+			value = range.map { min($0.upperBound, max($0.lowerBound, proposed)) } ?? proposed
 		})
 	}
 
@@ -269,17 +269,56 @@ struct CompositingPercentField: View {
 			.submitLabel(.done)
 			.focused($typing)
 			.onSubmit { typing = false }
-			.accessibilityAction(.default) { typing = true }
-			.accessibilityValue(value.formatted(.number.precision(.fractionLength(0...2))) + "%")
-			.accessibilityAdjustableAction { direction in
-				switch direction {
-				case .increment: boundedValue.wrappedValue = value + 10
-				case .decrement: boundedValue.wrappedValue = value - 10
-				@unknown default: break
-				}
-			}
 			.editorFieldLabel(title + " (%)")
 			.dismissKeyboardToolbar(while: typing) { typing = false }
+	}
+}
+
+struct CompositingOpacitySlider: View {
+	@Binding var value: Double
+	var body: some View {
+		VStack(alignment: .leading) {
+			Text("Opacity").accessibilityHidden(true)
+			OpacityControl(value: $value)
+				.frame(minHeight: 44)
+			Text(value.formatted(.number.precision(.fractionLength(0))) + "%").accessibilityHidden(true)
+		}
+	}
+}
+
+private struct OpacityControl: UIViewRepresentable {
+	@Binding var value: Double
+	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
+
+	func makeUIView(context: Context) -> Control { Control() }
+	func updateUIView(_ slider: Control, context: Context) {
+		slider.changed = { value = $0 }
+		slider.tintColor = UIColor(color.accent)
+		slider.isEnabled = context.environment.isEnabled
+		if !slider.isTracking { slider.value = Float(value) }
+		slider.updateValue()
+	}
+
+	final class Control: UISlider {
+		var changed: ((Double) -> Void)?
+		override init(frame: CGRect) {
+			super.init(frame: frame)
+			minimumValue = 0
+			maximumValue = 100
+			isContinuous = true
+			accessibilityLabel = "Opacity"
+			addTarget(self, action: #selector(opacityChanged), for: .valueChanged)
+		}
+		@available(*, unavailable)
+		required init?(coder: NSCoder) { fatalError() }
+		func updateValue() { accessibilityValue = Double(value).formatted(.number.precision(.fractionLength(0))) + "%" }
+		@objc private func opacityChanged() {
+			value = value.rounded()
+			updateValue()
+			changed?(Double(value))
+		}
+		override func accessibilityIncrement() { value = min(100, value + 10); opacityChanged() }
+		override func accessibilityDecrement() { value = max(0, value - 10); opacityChanged() }
 	}
 }
 
@@ -306,14 +345,20 @@ struct ClipCompositingSheet: View {
 		NavigationStack {
 			Form {
 				if project.sources.first(where: { $0.id == clip.sourceID })?.isStillImage == true { ImageSizingPicker(settings: $settings) }
-				CompositingPercentField("Opacity", value: $settings.opacity, range: 0...100)
+				CompositingOpacitySlider(value: $settings.opacity)
 				Picker("Blend Mode", selection: $settings.blend) { ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
 					.accessibilityHint("Chooses how the image is composited")
 				Picker("Position", selection: $settings.position) { ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-				CompositingPercentField("Scale", value: $settings.scale, range: 1...400)
-				CompositingPercentField("Horizontal Offset", value: $settings.horizontal, range: -100...100)
+				CompositingPercentField("Scale", value: Binding(get: { settings.scale }, set: { next in
+					let source = project.sources.first { $0.id == clip.sourceID }
+					let picture = project.picture ?? source?.picture
+					let frame = CGRect(x: 0, y: 0, width: picture?.width ?? 1920, height: picture?.height ?? 1080)
+					let image = CGSize(width: source?.picture?.width ?? 1920, height: source?.picture?.height ?? 1080)
+					settings.setScale(next, imageSize: image, frame: frame, still: source?.isStillImage == true)
+				}), range: 0...400)
+				CompositingPercentField("Horizontal Offset", value: $settings.horizontal)
 					.accessibilityHint("Adjusts horizontal position of the image.")
-				CompositingPercentField("Vertical Offset", value: $settings.vertical, range: -100...100)
+				CompositingPercentField("Vertical Offset", value: $settings.vertical)
 					.accessibilityHint("Adjusts vertical position of the image.")
 				Button("Preview") { preview = true }.accessibilityFocused($previewFocused)
 				Button("Reset Compositing") { settings = ClipCompositing() }

@@ -61,7 +61,9 @@ struct StillImageEditor: View {
 		NavigationStack {
 			Form {
 				TextField("", text: $durationText).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
-				ImageAppearanceControls(settings: $settings) { typing = false }
+				ImageAppearanceControls(settings: $settings,
+					imageSize: CGSize(width: source.picture?.width ?? 1920, height: source.picture?.height ?? 1080),
+					frameSize: CGSize(width: (project.picture ?? source.picture)?.width ?? 1920, height: (project.picture ?? source.picture)?.height ?? 1080)) { typing = false }
 				Button("Preview") {
 					typing = false
 					do { previewProject = try draft(preview: true) } catch { self.error = error.localizedDescription }

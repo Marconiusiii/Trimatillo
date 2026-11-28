@@ -94,28 +94,86 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	var vertical = 0.0
 	var position = GeneratorDefinition.Position.center
 	var blend = Blend.normal
-	var isValid: Bool { (0...100).contains(opacity) && (1...400).contains(scale) && (-100...100).contains(horizontal) && (-100...100).contains(vertical) && (imageBackground?.isValid ?? true) }
-	func apply(_ image: CIImage, rect: CGRect) -> CIImage {
-		let s = scale / 100
-		let x = (rect.width - rect.width * s) / 2 * (1 + position.x) + horizontal / 100 * rect.width
-		let y = (rect.height - rect.height * s) / 2 * (1 + position.y) + vertical / 100 * rect.height
-		return image.transformed(by: CGAffineTransform(scaleX: s, y: s).concatenating(.init(translationX: x, y: y)))
-			.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)]).cropped(to: rect)
-	}
-	func applyStill(_ image: CIImage, rect: CGRect) -> CIImage {
-		let bounds = image.extent
-		let base: CGFloat = switch imageSizing ?? .fit {
+	var isValid: Bool { (0...100).contains(opacity) && (0...400).contains(scale) && horizontal.isFinite && vertical.isFinite && (imageBackground?.isValid ?? true) }
+
+	private func baseSize(_ size: CGSize, frame: CGSize, still: Bool) -> CGSize {
+		guard still else { return frame }
+		let factor: CGFloat = switch imageSizing ?? .fit {
 		case .original: 1
-		case .fit: min(rect.width / bounds.width, rect.height / bounds.height)
-		case .fill: max(rect.width / bounds.width, rect.height / bounds.height)
+		case .fit: min(frame.width / size.width, frame.height / size.height)
+		case .fill: max(frame.width / size.width, frame.height / size.height)
 		}
-		let factor = base * scale / 100
-		let x = (rect.width - bounds.width * factor) * (position.x + 1) / 2 + horizontal / 100 * rect.width
-		let y = (rect.height - bounds.height * factor) * (position.y + 1) / 2 + vertical / 100 * rect.height
-		let positioned = image.transformed(by: .init(translationX: -bounds.minX, y: -bounds.minY))
-			.transformed(by: CGAffineTransform(scaleX: factor, y: factor).concatenating(.init(translationX: x, y: y))).cropped(to: rect)
+		return CGSize(width: size.width * factor, height: size.height * factor)
+	}
+
+	// Position establishes the center at 100% scale. Scaling retains that origin.
+	private func origin(length: Double, base: Double, alignment: Double) -> Double {
+		(length - base) * (alignment + 1) / 2 + base / 2
+	}
+
+	private func travel(_ offset: Double, center: Double, half: Double, length: Double) -> Double {
+		offset / 100 * max(1, offset < 0 ? center + half : length - center + half)
+	}
+
+	func positionedRect(imageSize: CGSize, frame: CGRect, still: Bool) -> CGRect {
+		let base = baseSize(imageSize, frame: frame.size, still: still)
+		let width = base.width * scale / 100
+		let height = base.height * scale / 100
+		let cx = origin(length: frame.width, base: base.width, alignment: position.x)
+		let cy = origin(length: frame.height, base: base.height, alignment: position.y)
+		let x = frame.minX + cx - width / 2 + travel(horizontal, center: cx, half: width / 2, length: frame.width)
+		let y = frame.minY + cy - height / 2 + travel(-vertical, center: cy, half: height / 2, length: frame.height)
+		return CGRect(x: x, y: y, width: width, height: height)
+	}
+
+	mutating func setScale(_ next: Double, imageSize: CGSize, frame: CGRect, still: Bool) {
+		let previous = positionedRect(imageSize: imageSize, frame: frame, still: still)
+		scale = next
+		guard previous.midX.isFinite, previous.midY.isFinite else { return }
+		let base = baseSize(imageSize, frame: frame.size, still: still)
+		let cx = origin(length: frame.width, base: base.width, alignment: position.x)
+		let cy = origin(length: frame.height, base: base.height, alignment: position.y)
+		let dx = previous.midX - frame.minX - cx
+		let dy = previous.midY - frame.minY - cy
+		let newHorizontal = dx / max(1, dx < 0 ? cx + base.width * scale / 200 : frame.width - cx + base.width * scale / 200) * 100
+		let newVertical = -dy / max(1, dy < 0 ? cy + base.height * scale / 200 : frame.height - cy + base.height * scale / 200) * 100
+		if newHorizontal.isFinite { horizontal = newHorizontal }
+		if newVertical.isFinite { vertical = newVertical }
+	}
+
+	mutating func migrateLegacyPosition(imageSize: CGSize, frame: CGSize, still: Bool) {
+		let base = baseSize(imageSize, frame: frame, still: still)
+		func converted(_ offset: Double, length: Double, base: Double, alignment: Double) -> Double {
+			let extent = base * scale / 100
+			let center = origin(length: length, base: base, alignment: alignment)
+			let oldCenter = (length - extent) * (alignment + 1) / 2 + extent / 2 + offset / 100 * length
+			let delta = oldCenter - center
+			return delta / max(1, delta < 0 ? center + extent / 2 : length - center + extent / 2) * 100
+		}
+		horizontal = converted(horizontal, length: frame.width, base: base.width, alignment: position.x)
+		vertical = -converted(vertical, length: frame.height, base: base.height, alignment: position.y)
+	}
+
+	private func positioned(_ image: CIImage, rect: CGRect, still: Bool) -> CIImage {
+		let clear = CIImage(color: .clear).cropped(to: rect)
+		guard scale > 0 else { return clear }
+		let target = positionedRect(imageSize: image.extent.size, frame: rect, still: still)
+		// Offscreen or unrepresentably distant images require no transform or allocation.
+		guard target.origin.x.isFinite, target.origin.y.isFinite, target.intersects(rect) else { return clear }
+		return image.transformed(by: .init(translationX: -image.extent.minX, y: -image.extent.minY))
+			.transformed(by: CGAffineTransform(scaleX: target.width / image.extent.width, y: target.height / image.extent.height)
+				.concatenating(.init(translationX: target.minX, y: target.minY))).cropped(to: rect)
+	}
+
+	func apply(_ image: CIImage, rect: CGRect) -> CIImage {
+		positioned(image, rect: rect, still: false)
+			.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)])
+	}
+
+	func applyStill(_ image: CIImage, rect: CGRect) -> CIImage {
+		let image = positioned(image, rect: rect, still: true)
 		let result = imageTransparent == false
-			? positioned.composited(over: CIImage(color: (imageBackground ?? .black).ci).cropped(to: rect)) : positioned
+			? image.composited(over: CIImage(color: (imageBackground ?? .black).ci).cropped(to: rect)) : image
 		return result.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)]).cropped(to: rect)
 	}
 }
