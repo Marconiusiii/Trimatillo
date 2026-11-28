@@ -274,49 +274,61 @@ private struct CompositingSliderControl: UIViewRepresentable {
 	let range: ClosedRange<Double>
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 
-	func makeUIView(context: Context) -> Control { Control() }
+	func makeUIView(context: Context) -> Control {
+		Control(title: title, unit: unit, range: range)
+	}
+
 	func updateUIView(_ slider: Control, context: Context) {
-		slider.unit = unit
 		slider.changed = { value = $0 }
-		slider.accessibilityLabel = title
-		slider.tintColor = UIColor(color.accent)
-		slider.isEnabled = context.environment.isEnabled
-		if !slider.isTracking {
-			slider.minimumValue = Float(range.lowerBound)
-			slider.maximumValue = Float(range.upperBound)
-			slider.value = Float(min(range.upperBound, max(range.lowerBound, value)))
-		}
-		// Preserve and report saved values until the user changes this control.
-		slider.accessibilityValue = value.formatted(.number.precision(.fractionLength(0))) + unit
+		if slider.unit != unit { slider.unit = unit }
+		if slider.accessibilityLabel != title { slider.accessibilityLabel = title }
+		let tint = UIColor(color.accent)
+		if slider.tintColor != tint { slider.tintColor = tint }
+		if slider.isEnabled != context.environment.isEnabled { slider.isEnabled = context.environment.isEnabled }
+		if slider.minimumValue != Float(range.lowerBound) { slider.minimumValue = Float(range.lowerBound) }
+		if slider.maximumValue != Float(range.upperBound) { slider.maximumValue = Float(range.upperBound) }
+		slider.display(value)
 	}
 
 	final class Control: UISlider {
 		var changed: ((Double) -> Void)?
 		var unit = "%"
-		override init(frame: CGRect) {
-			super.init(frame: frame)
-			minimumValue = -200
-			maximumValue = 200
+		init(title: String, unit: String, range: ClosedRange<Double>) {
+			super.init(frame: .zero)
+			self.unit = unit
+			accessibilityLabel = title
+			minimumValue = Float(range.lowerBound)
+			maximumValue = Float(range.upperBound)
 			isContinuous = true
 			addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
 		}
 		@available(*, unavailable)
 		required init?(coder: NSCoder) { fatalError() }
 
-		func updateValue() { accessibilityValue = Double(value).formatted(.number.precision(.fractionLength(0))) + unit }
+		func display(_ storedValue: Double) {
+			let next = Float(min(Double(maximumValue), max(Double(minimumValue), storedValue)))
+			if !isTracking, value != next { value = next }
+			// Report saved values without changing them until the control is adjusted.
+			let spoken = storedValue.formatted(.number.precision(.fractionLength(0))) + unit
+			if accessibilityValue != spoken { accessibilityValue = spoken }
+		}
+
 		@objc private func sliderChanged() {
-			value = value.rounded()
-			updateValue()
+			let rounded = value.rounded()
+			if value != rounded { value = rounded }
+			display(Double(value))
 			changed?(Double(value))
 		}
 		override func accessibilityIncrement() {
-			let next = Double(value) + 10
-			value = min(maximumValue, Float(next))
+			let next = min(maximumValue, value + 10)
+			guard value != next else { return }
+			value = next
 			sliderChanged()
 		}
 		override func accessibilityDecrement() {
-			let next = Double(value) - 10
-			value = max(minimumValue, Float(next))
+			let next = max(minimumValue, value - 10)
+			guard value != next else { return }
+			value = next
 			sliderChanged()
 		}
 	}

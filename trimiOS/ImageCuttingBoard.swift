@@ -25,8 +25,6 @@ struct ImageCuttingBoard: View {
 	let placementSheet: (Double, ClipCompositing, @escaping () -> Void) -> AnyView
 	@State private var settings: ClipCompositing
 	@State private var durationText: String
-	@State private var preview: UIImage
-	@State private var renderedSettings: ClipCompositing
 	@State private var placement: ImagePlacementDraft?
 	@State private var previewProject: EditingProject?
 	@AccessibilityFocusState private var previewFocused: Bool
@@ -45,8 +43,6 @@ struct ImageCuttingBoard: View {
 		self.placementSheet = placementSheet
 		let settings = request.source.imageCompositing ?? ClipCompositing()
 		_settings = State(initialValue: settings)
-		_renderedSettings = State(initialValue: settings)
-		_preview = State(initialValue: request.preview)
 		_durationText = State(initialValue: request.source.duration.seconds.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)))
 	}
 
@@ -60,8 +56,7 @@ struct ImageCuttingBoard: View {
 	var body: some View {
 		NavigationStack {
 			Form {
-				Image(uiImage: preview).resizable().scaledToFit().allowedDynamicRange(.high)
-					.accessibilityLabel(request.source.displayName)
+				ImageBoardPreview(request: request, settings: settings) { error = $0 }
 				TextField("", text: $durationText).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
 				ImageAppearanceControls(settings: $settings, imageSize: request.image.extent.size, frameSize: request.size) { typing = false }
 				Button("Preview in Project") {
@@ -95,6 +90,31 @@ struct ImageCuttingBoard: View {
 			.alert("Could Not Prepare Image Clip", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
 				Button("OK", role: .cancel) { error = nil }
 			} message: { Text(error ?? "") }
+		}
+		.editorAppearance()
+	}
+}
+
+private struct ImageBoardPreview: View {
+	let request: SourceImageBoard
+	let settings: ClipCompositing
+	let reportError: (String) -> Void
+	@State private var preview: UIImage
+	@State private var renderedSettings: ClipCompositing
+
+	init(request: SourceImageBoard, settings: ClipCompositing, reportError: @escaping (String) -> Void) {
+		self.request = request
+		self.settings = settings
+		self.reportError = reportError
+		_preview = State(initialValue: request.preview)
+		_renderedSettings = State(initialValue: request.source.imageCompositing ?? ClipCompositing())
+	}
+
+	var body: some View {
+		Image(uiImage: preview).resizable()
+			.aspectRatio(request.size.width / request.size.height, contentMode: .fit)
+			.allowedDynamicRange(.high)
+			.accessibilityLabel(request.source.displayName)
 			.task(id: settings) {
 				guard settings != renderedSettings else { return }
 				let current = settings
@@ -103,10 +123,8 @@ struct ImageCuttingBoard: View {
 					try Task.checkCancellation()
 					preview = result
 					renderedSettings = current
-				} catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+				} catch { if !Task.isCancelled { reportError(error.localizedDescription) } }
 			}
-		}
-		.editorAppearance()
 	}
 }
 
