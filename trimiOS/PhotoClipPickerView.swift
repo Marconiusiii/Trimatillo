@@ -48,8 +48,10 @@ struct SelectedPhotoClip {
 
 private final class PhotoPreviewRequest: Identifiable {
 	let preparation: Task<SelectedPhotoClip, Error>
+	let media: PhotoClipPickerView.Media
 
-	init(item: PhotosPickerItem) {
+	init(item: PhotosPickerItem, media: PhotoClipPickerView.Media) {
+		self.media = media
 		preparation = Task { try await SelectedPhotoClip.load(item) }
 	}
 
@@ -61,6 +63,15 @@ struct PhotoClipPickerView: View {
 		case photos, videos
 		var title: String { self == .photos ? "Photo Library" : "Video Library" }
 		var filter: PHPickerFilter { self == .photos ? .images : .videos }
+		func noun(count: Int = 1) -> String { self == .photos ? (count == 1 ? "image" : "images") : (count == 1 ? "clip" : "clips") }
+		func previewAction(count: Int) -> String { "Preview " + noun(count: count).capitalized }
+		func useAction(count: Int) -> String { "Use " + noun(count: count).capitalized }
+		var previewTitle: String { noun().capitalized + " Preview" }
+		var includeAction: String { "Include " + noun().capitalized }
+		var chooseTitle: String { self == .photos ? "Choose an Image" : "Choose a Clip" }
+		var includeTitle: String { self == .photos ? "Include an Image" : "Include a Clip" }
+		func preparing(count: Int) -> String { "Preparing " + previewTitle + (count == 1 ? "" : "s") }
+		func ready(count: Int) -> String { noun().capitalized + (count == 1 ? " preview ready" : " previews ready") }
 	}
 	let use: (SelectedPhotoClip) -> Void
 	let useClips: (([PhotosPickerItem]) -> Void)?
@@ -94,21 +105,21 @@ struct PhotoClipPickerView: View {
 					ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
 					if useClips != nil {
 						ToolbarItem(placement: .topBarTrailing) {
-							Button("Preview Clips") {
+							Button(media.previewAction(count: selection.count)) {
 								if selection.isEmpty { selectionError = true } else { reviewing = true }
 							}.accessibilityFocused($previewFocused)
 						}
 					}
 				}
 				.onChange(of: selection) { _, items in
-					if useClips == nil, let item = items.first { request = PhotoPreviewRequest(item: item) }
+					if useClips == nil, let item = items.first { request = PhotoPreviewRequest(item: item, media: media) }
 				}
 		}
-		.alert("Choose a Clip", isPresented: $selectionError) {
+		.alert(media.chooseTitle, isPresented: $selectionError) {
 			Button("OK", role: .cancel) {}
-		} message: { Text("Select at least one clip to preview.") }
+		} message: { Text("Select at least one \(media.noun()) to preview.") }
 		.sheet(isPresented: $reviewing, onDismiss: { if confirmed { dismiss() } else { previewFocused = true } }) {
-			PhotoClipsPreview(items: selection) { items in
+			PhotoClipsPreview(items: selection, media: media) { items in
 				useClips?(items)
 				confirmed = true
 				reviewing = false
@@ -134,6 +145,8 @@ struct PhotoClipPickerView: View {
 }
 
 @MainActor private final class PhotoPreviewPlayback: ObservableObject {
+	let media: PhotoClipPickerView.Media
+	init(media: PhotoClipPickerView.Media) { self.media = media }
 	@Published private(set) var clip: SelectedPhotoClip?
 	@Published private(set) var player: AVPlayer?
 	@Published private(set) var ready = false
@@ -148,7 +161,7 @@ struct PhotoClipPickerView: View {
 		stop()
 		let generation = self.generation
 		if announce && UIAccessibility.isVoiceOverRunning {
-			var message = AttributedString("Loading Clip Preview")
+			var message = AttributedString("Loading " + media.previewTitle)
 			message.accessibilitySpeechAnnouncementPriority = .high
 			AccessibilityNotification.Announcement(message).post()
 		}
@@ -159,7 +172,7 @@ struct PhotoClipPickerView: View {
 			clip = candidate
 			if candidate.image != nil {
 				ready = true
-				if announce { AccessibilityNotification.Announcement("Clip preview ready").post() }
+				if announce { AccessibilityNotification.Announcement(media.ready(count: 1)).post() }
 				return
 			}
 			guard let asset = candidate.asset else { throw CocoaError(.fileReadCorruptFile) }
@@ -176,7 +189,7 @@ struct PhotoClipPickerView: View {
 					else if status == .readyToPlay && !self.ready {
 						self.ready = true
 						if announce && UIAccessibility.isVoiceOverRunning {
-							var message = AttributedString("Clip preview ready")
+							var message = AttributedString(self.media.ready(count: 1))
 							message.accessibilitySpeechAnnouncementPriority = .low
 							AccessibilityNotification.Announcement(message).post()
 						}
@@ -185,7 +198,7 @@ struct PhotoClipPickerView: View {
 			player.replaceCurrentItem(with: item)
 		} catch {
 			if !Task.isCancelled, generation == self.generation {
-				failure = (error as? ProjectFailure)?.localizedDescription ?? "Could not load the preview. Go back and choose the clip again."
+				failure = (error as? ProjectFailure)?.localizedDescription ?? "Could not load the \(media.noun()) preview. Go back and choose the \(media.noun()) again."
 			}
 		}
 	}
@@ -241,9 +254,11 @@ struct PhotoClipPickerView: View {
 		continuation?.resume(with: result)
 	}
 
-	func preparationFailed() {
+	func preparationFailed(total: Int) {
 		stop()
-		failure = "Could not prepare this clip. Turn off Include Clip to import the other clips, or go back and choose it again."
+		failure = "Could not prepare this \(media.noun()). " + (total == 1
+			? "Go back and choose it again."
+			: "Turn off \(media.includeAction) to import the other \(media.noun(count: total - 1)), or go back and choose it again.")
 	}
 
 	func stop() {
@@ -263,7 +278,7 @@ struct PhotoClipPickerView: View {
 	func playbackFailed() {
 		player?.pause()
 		ready = false
-		failure = "Could not play this video. Go back and choose it again."
+		failure = "Could not play this clip. Go back and choose it again."
 	}
 
 	func toggle() {
@@ -287,7 +302,7 @@ private struct PhotoPreviewContent: View {
 			}
 			else if playback.ready, let player = playback.player {
 				VideoPlayer(player: player).accessibilityAction(.magicTap) { playback.toggle() }
-			} else { LoadingStatusView("Loading Clip Preview") }
+			} else { LoadingStatusView(LocalizedStringKey("Loading " + playback.media.previewTitle)) }
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.background(EditorTheme.workspace)
@@ -302,15 +317,21 @@ private struct PhotoPreviewContent: View {
 private struct PhotoClipPreview: View {
 	let request: PhotoPreviewRequest
 	let use: (SelectedPhotoClip) -> Void
-	@StateObject private var playback = PhotoPreviewPlayback()
+	@StateObject private var playback: PhotoPreviewPlayback
+
+	init(request: PhotoPreviewRequest, use: @escaping (SelectedPhotoClip) -> Void) {
+		self.request = request
+		self.use = use
+		_playback = StateObject(wrappedValue: PhotoPreviewPlayback(media: request.media))
+	}
 
 	var body: some View {
 		PhotoPreviewContent(playback: playback)
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
-				ToolbarItem(placement: .principal) { Text("Clip Preview").font(.headline).accessibilityAddTraits(.isHeader) }
+				ToolbarItem(placement: .principal) { Text(request.media.previewTitle).font(.headline).accessibilityAddTraits(.isHeader) }
 				ToolbarItem(placement: .topBarTrailing) {
-					Button("Use Clip") {
+					Button(request.media.useAction(count: 1)) {
 						if let clip = playback.clip, playback.ready { playback.player?.pause(); use(clip) }
 					}.disabled(!playback.ready)
 				}
@@ -328,21 +349,21 @@ private struct PhotoClipPreview: View {
 	private var request: PhotoPreviewRequest?
 	private var generation = UUID()
 
-	func prepare(_ items: [PhotosPickerItem]) async {
+	func prepare(_ items: [PhotosPickerItem], media: PhotoClipPickerView.Media) async {
 		stop()
 		let generation = self.generation
 		for item in items {
 			guard generation == self.generation else { return }
 			guard !Task.isCancelled else { stop(); return }
-			let preview = PhotoPreviewPlayback()
-			let request = PhotoPreviewRequest(item: item)
+			let preview = PhotoPreviewPlayback(media: media)
+			let request = PhotoPreviewRequest(item: item, media: media)
 			pending = preview
 			self.request = request
 			do { try await preview.prepare(request) }
 			catch {
 				guard generation == self.generation else { return }
 				if Task.isCancelled { stop(); return }
-				preview.preparationFailed()
+				preview.preparationFailed(total: items.count)
 			}
 			guard generation == self.generation else { return }
 			guard !Task.isCancelled else { stop(); return }
@@ -367,6 +388,7 @@ private struct PhotoClipPreview: View {
 
 private struct PhotoClipsPreview: View {
 	let items: [PhotosPickerItem]
+	let media: PhotoClipPickerView.Media
 	let use: ([PhotosPickerItem]) -> Void
 	@Environment(\.dismiss) private var dismiss
 	@StateObject private var collection = PhotoPreviewCollection()
@@ -379,7 +401,7 @@ private struct PhotoClipsPreview: View {
 			Group {
 				if collection.prepared { pages }
 				else {
-					ProgressView("Preparing Clip Previews", value: Double(collection.previews.count), total: Double(max(1, items.count)))
+					ProgressView(media.preparing(count: items.count), value: Double(collection.previews.count), total: Double(max(1, items.count)))
 						.padding()
 						.frame(maxWidth: .infinity, maxHeight: .infinity)
 				}
@@ -389,11 +411,11 @@ private struct PhotoClipsPreview: View {
 			.toolbar {
 				ToolbarItem(placement: .topBarLeading) { Button(collection.prepared ? "Back" : "Cancel") { dismiss() } }
 				ToolbarItem(placement: .principal) {
-					Text("Clip Preview").font(.headline).accessibilityAddTraits(.isHeader)
+					Text(media.previewTitle).font(.headline).accessibilityAddTraits(.isHeader)
 				}
 				if collection.prepared {
 					ToolbarItem(placement: .topBarTrailing) {
-						Button("Use Clips") {
+						Button(media.useAction(count: items.count - excluded.count)) {
 							let included = items.indices.filter { !excluded.contains($0) }.map { items[$0] }
 							if included.isEmpty { inclusionError = true }
 							else { collection.previews[page].player?.pause(); use(included) }
@@ -406,18 +428,18 @@ private struct PhotoClipsPreview: View {
 		.accessibilityAction(.magicTap) {
 			if collection.prepared { collection.previews[page].toggle() }
 		}
-		.alert("Include a Clip", isPresented: $inclusionError) {
+		.alert(media.includeTitle, isPresented: $inclusionError) {
 			Button("OK", role: .cancel) {}
-		} message: { Text("Turn on Include Clip for at least one clip, then choose Use Clips.") }
+		} message: { Text("Turn on \(media.includeAction) for at least one \(media.noun()).") }
 		.task {
 			if UIAccessibility.isVoiceOverRunning {
-				var message = AttributedString("Preparing Clip Previews")
+				var message = AttributedString(media.preparing(count: items.count))
 				message.accessibilitySpeechAnnouncementPriority = .high
 				AccessibilityNotification.Announcement(message).post()
 			}
-			await collection.prepare(items)
+			await collection.prepare(items, media: media)
 			if !Task.isCancelled, collection.prepared, UIAccessibility.isVoiceOverRunning {
-				var message = AttributedString("Clip previews ready")
+				var message = AttributedString(media.ready(count: items.count))
 				message.accessibilitySpeechAnnouncementPriority = .low
 				AccessibilityNotification.Announcement(message).post()
 			}
@@ -427,8 +449,8 @@ private struct PhotoClipsPreview: View {
 
 	private var pages: some View {
 		VStack(spacing: 0) {
-			PhotoPreviewPager(previews: collection.previews, selection: $page)
-			Toggle("Include Clip", isOn: Binding(get: { !excluded.contains(page) }, set: {
+			PhotoPreviewPager(previews: collection.previews, selection: $page, title: media.previewTitle)
+			Toggle(media.includeAction, isOn: Binding(get: { !excluded.contains(page) }, set: {
 				if $0 { excluded.remove(page) } else { excluded.insert(page) }
 			})).padding()
 		}
@@ -440,10 +462,11 @@ private struct PhotoClipsPreview: View {
 private struct PhotoPreviewPager: UIViewControllerRepresentable {
 	let previews: [PhotoPreviewPlayback]
 	@Binding var selection: Int
+	let title: String
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 
 	func makeUIViewController(context: Context) -> PhotoPreviewPageController {
-		PhotoPreviewPageController(previews: previews, selection: selection) { selection = $0 }
+		PhotoPreviewPageController(previews: previews, selection: selection, title: title) { selection = $0 }
 	}
 
 	func updateUIViewController(_ controller: PhotoPreviewPageController, context: Context) {
@@ -461,6 +484,7 @@ private struct PhotoPreviewPager: UIViewControllerRepresentable {
 	let pageControl = UIPageControl()
 	var selectionChanged: (Int) -> Void
 	private let previews: [PhotoPreviewPlayback]
+	private let previewTitle: String
 	private let pages: [UIHostingController<PhotoPreviewContent>]
 	private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
 	private var selected: Int
@@ -468,8 +492,9 @@ private struct PhotoPreviewPager: UIViewControllerRepresentable {
 	private var transitioning = false
 	private var closed = false
 
-	init(previews: [PhotoPreviewPlayback], selection: Int, selectionChanged: @escaping (Int) -> Void) {
+	init(previews: [PhotoPreviewPlayback], selection: Int, title: String, selectionChanged: @escaping (Int) -> Void) {
 		self.previews = previews
+		previewTitle = title
 		pages = previews.map { UIHostingController(rootView: PhotoPreviewContent(playback: $0)) }
 		selected = selection
 		self.selectionChanged = selectionChanged
@@ -489,7 +514,7 @@ private struct PhotoPreviewPager: UIViewControllerRepresentable {
 		pager.didMove(toParent: self)
 		pageControl.numberOfPages = pages.count
 		pageControl.currentPage = selected
-		pageControl.accessibilityLabel = "Clip Preview"
+		pageControl.accessibilityLabel = previewTitle
 		pageControl.backgroundStyle = .prominent
 		pageControl.pageIndicatorTintColor = .secondaryLabel
 		pageControl.addTarget(self, action: #selector(pageChanged), for: .valueChanged)

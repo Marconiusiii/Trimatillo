@@ -223,9 +223,9 @@ private enum HelpTopic: String, CaseIterable {
 				"Edit the name, resolution, frame rate, or duration. Resolution and frame rate apply to project playback and export."
 			]), HelpSection("Arrange clips", numbered: true, [
 				"Expand Project Media and choose Import Media. Choose Photo Library for photos, Video Library for videos, or Files for images, video, and audio.",
-				"In either library, select clips in the order you want to import them, then choose Preview Clips. The previews open after preparation finishes.",
-				"With VoiceOver, adjust the Clip Preview page control to move between selected clips. You can also swipe horizontally between pages. Magic Tap plays or pauses the current video. Changing pages pauses playback.",
-				"Turn off Include Clip to leave an item out of the import. Choose Use Clips to add the included clips to Project Media. VoiceOver focus moves to the first imported clip.",
+				"Select images or video clips in the order you want to import them. Choose Preview Image or Preview Images in Photo Library, or Preview Clip or Preview Clips in Video Library.",
+				"With VoiceOver, adjust the Image Preview or Clip Preview page control to move between your selections. You can also swipe horizontally between pages. Magic Tap plays or pauses the current video. Changing pages pauses playback.",
+				"Turn off Include Image or Include Clip to leave the current item out of the import. Choose Use Image or Use Images for photos, or Use Clip or Use Clips for videos, to add the included items to Project Media. VoiceOver focus moves to the first imported item.",
 				"Choose Open Cutting Board from the source clip's accessibility actions or menu. Trim the clip or cut a marked range.",
 				"Choose Append to add the marked portion after the last clip on the selected compatible track. With fewer than two markers, Append uses the entire current edit. Keep the Cutting Board open to append another passage.",
 				"Primary Audio Track includes the linked sound from Primary Video. The linked clip follows the video through trims, splits, moves, and removal. Use Track Effects on Primary Audio Track to adjust its volume.",
