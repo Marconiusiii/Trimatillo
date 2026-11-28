@@ -143,7 +143,7 @@ struct ImageAppearanceControls: View {
 			})
 		}
 		ImageSizingPicker(settings: $settings)
-		EditorSelectionPicker("Position", selection: $settings.position)
+		EditorSelectionPicker("Position", selection: $settings.position, hint: "Changes the initial image position.")
 		CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: {
 			settings.setScale($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize), still: true)
 		}), range: 0...400)
@@ -156,8 +156,7 @@ struct ImageAppearanceControls: View {
 		CompositingPercentSlider("Vertical Offset", value: $settings.vertical, range: -200...200)
 			.accessibilityHint("Adjusts vertical position of the image.")
 		CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
-		EditorSelectionPicker("Blend Mode", selection: $settings.blend)
-		.accessibilityHint("Chooses how the image is composited")
+		EditorSelectionPicker("Blend Mode", selection: $settings.blend, hint: "Changes how the image blends with the content beneath it.")
 		Button("Reset Values") {
 			settings = ClipCompositing()
 			resetRevision += 1

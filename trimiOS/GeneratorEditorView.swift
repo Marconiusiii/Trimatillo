@@ -137,7 +137,7 @@ struct GeneratorEditorView: View {
 			}
 		}
 		DisclosureGroup("Layout") {
-			EditorSelectionPicker("Text Position", selection: $definition.position)
+			EditorSelectionPicker("Text Position", selection: $definition.position, hint: "Changes the text position.")
 			GeneratorSlider("Safe Margin", value: $definition.margin, range: 0...25, unit: "%")
 			GeneratorSlider("Text Width", value: $definition.width, range: 10...100, unit: "%")
 		}
@@ -358,9 +358,8 @@ struct ClipCompositingSheet: View {
 			Form {
 				if project.sources.first(where: { $0.id == clip.sourceID })?.isStillImage == true { ImageSizingPicker(settings: $settings) }
 				CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
-				EditorSelectionPicker("Blend Mode", selection: $settings.blend)
-					.accessibilityHint("Chooses how the image is composited")
-				EditorSelectionPicker("Position", selection: $settings.position)
+				EditorSelectionPicker("Blend Mode", selection: $settings.blend, hint: "Changes how the image blends with the content beneath it.")
+				EditorSelectionPicker("Position", selection: $settings.position, hint: "Changes the initial image position.")
 				CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: { next in
 					let source = project.sources.first { $0.id == clip.sourceID }
 					let picture = project.picture ?? source?.picture

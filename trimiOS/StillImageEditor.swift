@@ -102,6 +102,6 @@ struct StillImageEditor: View {
 struct ImageSizingPicker: View {
 	@Binding var settings: ClipCompositing
 	var body: some View {
-		EditorSelectionPicker("Sizing", selection: Binding(get: { settings.imageSizing ?? .fit }, set: { settings.imageSizing = $0 }))
+		EditorSelectionPicker("Sizing", selection: Binding(get: { settings.imageSizing ?? .fit }, set: { settings.imageSizing = $0 }), hint: "Changes the default image size.")
 	}
 }
