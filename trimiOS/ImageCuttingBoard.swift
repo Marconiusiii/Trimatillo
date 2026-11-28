@@ -161,6 +161,10 @@ struct ImageAppearanceControls: View {
 			ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 		}
 		.accessibilityHint("Chooses how the image is composited")
+		Button("Reset Values") {
+			settings = ClipCompositing()
+			UIAccessibility.post(notification: .announcement, argument: "Values reset")
+		}
 	}
 }
 

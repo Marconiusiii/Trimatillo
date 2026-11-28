@@ -128,6 +128,7 @@ private enum HelpTopic: String, CaseIterable {
 				"Adjust offsets from the selected Position. Negative horizontal values move left; positive values move right. Negative vertical values move up; positive values move down. 0% keeps the selected position. At -100% or 100%, the image is fully offscreen. Values beyond those move it farther. The offset sliders range from -200% to 200%.",
 				"Opacity ranges from 0% for transparent to 100% for fully opaque.",
 				"With VoiceOver, swipe up or down on Scale, either offset, or Opacity to adjust by 10 percentage points. Double-tap and hold, then drag for single-percentage adjustments. Rotation uses the same gestures in degrees.",
+				"Reset Values restores Fit, Center, 100% Scale and Opacity, zero Rotation and offsets, Normal blending, and a transparent background. It turns off Flip Horizontally and resets Background Color to black. Duration stays unchanged.",
 				"Choose Preview in Project to play the image over the project at the playhead and check its position, transparency, and blend mode.",
 				"Choose Append to create the image clip at the end of the current video track. Use Add at Playhead to insert, overwrite, or add it to a new video track. Each added clip keeps its own duration and appearance."
 			]), HelpSection("Edit an image clip", numbered: true, [
