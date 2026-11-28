@@ -17,15 +17,16 @@ struct ProjectWorkspaceView: View {
 	@State private var closing = false
 	@StateObject private var playback = ProjectPlayback()
 	@State private var board: ProjectBoard?
+	@State private var imageBoard: SourceImageBoard?
 	@State private var revision = 0
 	@State private var preparedRevision: Int?
 	@Environment(\.scenePhase) private var phase
 
 	var body: some View {
 		ProjectEditorView(project: $project, support: support, openProjectIDs: openProjectIDs.union([project.id]), close: closeProject, playback: playback,
-			board: $board, revision: $revision, preparedRevision: preparedRevision, saves: saves)
-			.task(id: board == nil ? revision : nil) {
-				guard board == nil else { return }
+			board: $board, imageBoard: $imageBoard, revision: $revision, preparedRevision: preparedRevision, saves: saves)
+			.task(id: board == nil && imageBoard == nil ? revision : nil) {
+				guard board == nil && imageBoard == nil else { return }
 				let preparing = revision
 				do {
 					try await renewFileReferences()

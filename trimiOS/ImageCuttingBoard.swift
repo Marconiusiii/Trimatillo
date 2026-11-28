@@ -1,0 +1,141 @@
+import AVFoundation
+import CoreImage
+import SwiftUI
+
+struct SourceImageBoard: Identifiable {
+	let id = UUID()
+	let source: ProjectMediaSource
+	let image: CIImage
+	let preview: UIImage
+	let size: CGSize
+}
+
+private struct ImagePlacementDraft: Identifiable {
+	let id = UUID()
+	let seconds: Double
+	let settings: ClipCompositing
+}
+
+struct ImageCuttingBoard: View {
+	let request: SourceImageBoard
+	let close: () -> Void
+	let append: (Double, ClipCompositing) throws -> Void
+	let placementSheet: (Double, ClipCompositing, @escaping () -> Void) -> AnyView
+	@State private var settings: ClipCompositing
+	@State private var durationText: String
+	@State private var preview: UIImage
+	@State private var renderedSettings: ClipCompositing
+	@State private var placement: ImagePlacementDraft?
+	@State private var error: String?
+	@FocusState private var typing: Bool
+	@AccessibilityFocusState private var placementFocused: Bool
+
+	init(request: SourceImageBoard, close: @escaping () -> Void,
+		append: @escaping (Double, ClipCompositing) throws -> Void,
+		placementSheet: @escaping (Double, ClipCompositing, @escaping () -> Void) -> AnyView) {
+		self.request = request
+		self.close = close
+		self.append = append
+		self.placementSheet = placementSheet
+		let settings = request.source.imageCompositing ?? ClipCompositing()
+		_settings = State(initialValue: settings)
+		_renderedSettings = State(initialValue: settings)
+		_preview = State(initialValue: request.preview)
+		_durationText = State(initialValue: request.source.duration.seconds.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)))
+	}
+
+	private func duration() throws -> Double {
+		guard let seconds = try? Double(durationText, format: .number), seconds.isFinite, (0.01...86400).contains(seconds) else {
+			throw ProjectFailure("Enter a duration from 0.01 to 86400 seconds.")
+		}
+		return seconds
+	}
+
+	var body: some View {
+		NavigationStack {
+			Form {
+				Image(uiImage: preview).resizable().scaledToFit()
+					.accessibilityLabel(request.source.displayName)
+				TextField("", text: $durationText).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
+				ImageAppearanceControls(settings: $settings) { typing = false }
+				Button("Append") {
+					typing = false
+					do { try append(try duration(), settings) } catch { self.error = error.localizedDescription }
+				}
+				Button("Add at Playhead") {
+					typing = false
+					do { placement = ImagePlacementDraft(seconds: try duration(), settings: settings) }
+					catch { self.error = error.localizedDescription }
+				}.accessibilityFocused($placementFocused)
+			}
+			.editorListMargins()
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .topBarLeading) { Button("Close", action: close) }
+				ToolbarItem(placement: .principal) { Text("Image Cutting Board").font(.headline).accessibilityAddTraits(.isHeader) }
+				ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Dismiss Keyboard") { typing = false } }
+			}
+			.sheet(item: $placement, onDismiss: { placementFocused = true }) { draft in
+				placementSheet(draft.seconds, draft.settings) { placement = nil }
+			}
+			.alert("Could Not Prepare Image Clip", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+				Button("OK", role: .cancel) { error = nil }
+			} message: { Text(error ?? "") }
+			.task(id: settings) {
+				guard settings != renderedSettings else { return }
+				let current = settings
+				do {
+					let result = try await ImageBoardRenderer.preview(request.image, settings: current, size: request.size)
+					try Task.checkCancellation()
+					preview = result
+					renderedSettings = current
+				} catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+			}
+		}
+		.editorAppearance()
+	}
+}
+
+struct ImageAppearanceControls: View {
+	@Binding var settings: ClipCompositing
+	var dismissKeyboard: () -> Void
+	var body: some View {
+		Toggle("Transparent Background", isOn: Binding(get: { settings.imageTransparent ?? true }, set: { settings.imageTransparent = $0 }))
+		if settings.imageTransparent == false {
+			GeneratorColorButton(title: "Background Color", color: Binding(get: { settings.imageBackground ?? .black }, set: { settings.imageBackground = $0 }), willOpen: dismissKeyboard)
+		}
+		ImageSizingPicker(settings: $settings)
+		Picker("Position", selection: $settings.position) {
+			ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+		}
+		GeneratorSlider("Scale", value: $settings.scale, range: 1...400, unit: "%")
+		GeneratorSlider("Horizontal Offset", value: $settings.horizontal, range: -100...100, unit: "%")
+		GeneratorSlider("Vertical Offset", value: $settings.vertical, range: -100...100, unit: "%")
+		GeneratorSlider("Opacity", value: $settings.opacity, range: 0...100, unit: "%")
+		Picker("Blend Mode", selection: $settings.blend) {
+			ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+		}
+	}
+}
+
+nonisolated enum ImageBoardRenderer {
+	private static let renderer = ImageBoardPreviewRenderer()
+	static func preview(_ image: CIImage, settings: ClipCompositing, size: CGSize) async throws -> UIImage {
+		try await renderer.preview(image, settings: settings, size: size)
+	}
+}
+
+private actor ImageBoardPreviewRenderer {
+	private let context = CIContext(options: [.cacheIntermediates: false])
+	func preview(_ image: CIImage, settings: ClipCompositing, size: CGSize) throws -> UIImage {
+		try Task.checkCancellation()
+		let bounds = CGRect(origin: .zero, size: size)
+		let scale = min(1, 1600 / max(size.width, size.height))
+		let rendered = settings.applyStill(image, rect: bounds).transformed(by: .init(scaleX: scale, y: scale))
+		guard let cg = context.createCGImage(rendered, from: rendered.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) else {
+			throw ProjectFailure("Could not prepare the image preview. Close the Image Cutting Board and reopen the image.")
+		}
+		try Task.checkCancellation()
+		return UIImage(cgImage: cg)
+	}
+}

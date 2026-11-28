@@ -61,17 +61,7 @@ struct StillImageEditor: View {
 		NavigationStack {
 			Form {
 				TextField("", text: $durationText).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
-				ImageSizingPicker(settings: $settings)
-				Picker("Position", selection: $settings.position) {
-					ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-				}
-				GeneratorSlider("Scale", value: $settings.scale, range: 1...400, unit: "%")
-				GeneratorSlider("Horizontal Offset", value: $settings.horizontal, range: -100...100, unit: "%")
-				GeneratorSlider("Vertical Offset", value: $settings.vertical, range: -100...100, unit: "%")
-				GeneratorSlider("Opacity", value: $settings.opacity, range: 0...100, unit: "%")
-				Picker("Blend Mode", selection: $settings.blend) {
-					ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-				}
+				ImageAppearanceControls(settings: $settings) { typing = false }
 				Button("Preview") {
 					typing = false
 					do { previewProject = try draft(preview: true) } catch { self.error = error.localizedDescription }

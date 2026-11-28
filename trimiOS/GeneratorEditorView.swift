@@ -323,13 +323,14 @@ private enum GeneratorNamedColor: String, CaseIterable {
 	}
 }
 
-private struct GeneratorColorButton: View {
+struct GeneratorColorButton: View {
 	let title: String
 	@Binding var color: GeneratorColor
+	var willOpen: () -> Void = {}
 	@State private var editing = false
 	@AccessibilityFocusState private var focused: Bool
 	var body: some View {
-		Button { editing = true } label: {
+		Button { willOpen(); editing = true } label: {
 			HStack {
 				Text(title)
 				Spacer()

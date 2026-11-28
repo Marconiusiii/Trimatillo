@@ -118,11 +118,14 @@ private enum HelpTopic: String, CaseIterable {
 				"Enable Shift Other Tracks to move later clips, captions, and descriptions on other tracks by the generator's duration. Entries beginning before the placement time stay where they are. Leave it off to change only the destination track and its linked audio."
 			]), HelpSection("Add photos and graphics", numbered: true, [
 				"Choose Import Media in Project Media, then select a photo from Photo Library or a JPEG, PNG, or HEIF image from Files.",
-				"Open the image's Cutting Board and choose Image Settings from Edit Actions. Duration in Seconds starts at five seconds, or uses the project's marked In and Out range at import.",
+				"Open Cutting Board from the source image's accessibility actions or menu. The Image Cutting Board shows a preview and controls for creating a timed video clip. Set Duration in Seconds; it starts at five seconds, or uses the project's marked In and Out range at import.",
 				"Choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. Parts outside the frame are cropped.",
 				"Choose Center, an edge, or a corner with Position. Scale resizes the image around that position. Horizontal Offset and Vertical Offset move it across the frame. Transparent margins count as part of the image.",
-				"Use Opacity and Blend Mode to combine the image with footage underneath. Preview shows the result in the project.",
-				"Append the image or use Add at Playhead to choose its track and placement. Apply fades and transitions through the clip's actions or the Transitions menu. Reopen a timeline image's Cutting Board to change its duration and appearance independently of other copies."
+				"Leave Transparent Background on to layer the image over footage. Turn it off and choose Background Color to fill the frame behind the image, including transparent areas. Opacity adjusts the whole image clip; Blend Mode combines it with the tracks below.",
+				"Choose Append to create the image clip at the end of the current video track. Use Add at Playhead to insert, overwrite, or add it to a new video track. Each added clip keeps its own duration and appearance."
+			]), HelpSection("Edit an image clip", numbered: true, [
+				"Open a timeline image clip's Video Cutting Board to play and trim it. Choose Image Settings in Edit Actions to change its duration, background, sizing, or position.",
+				"Apply fades and transitions from Timeline Clips or the Editor's Transitions menu. An image remains visible through the transition's extra frames."
 			]), HelpSection("Set generator colors", numbered: true, [
 				"Choose a preset color, or enable Custom Color and enter Red, Green, and Blue values from 0 to 255."
 			]), HelpSection("Edit a generated clip", numbered: true, [

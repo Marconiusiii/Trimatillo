@@ -82,6 +82,8 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 		case original = "Original Size", fit = "Fit", fill = "Fill"
 	}
 	var imageSizing: ImageSizing?
+	var imageTransparent: Bool?
+	var imageBackground: GeneratorColor?
 	enum Blend: String, Codable, CaseIterable {
 		case normal = "Normal", multiply = "Multiply", screen = "Screen", overlay = "Overlay"
 		var filter: String { switch self { case .normal: "CISourceOverCompositing"; case .multiply: "CIMultiplyBlendMode"; case .screen: "CIScreenBlendMode"; case .overlay: "CIOverlayBlendMode" } }
@@ -92,7 +94,7 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 	var vertical = 0.0
 	var position = GeneratorDefinition.Position.center
 	var blend = Blend.normal
-	var isValid: Bool { (0...100).contains(opacity) && (1...400).contains(scale) && (-100...100).contains(horizontal) && (-100...100).contains(vertical) }
+	var isValid: Bool { (0...100).contains(opacity) && (1...400).contains(scale) && (-100...100).contains(horizontal) && (-100...100).contains(vertical) && (imageBackground?.isValid ?? true) }
 	func apply(_ image: CIImage, rect: CGRect) -> CIImage {
 		let s = scale / 100
 		let x = (rect.width - rect.width * s) / 2 * (1 + position.x) + horizontal / 100 * rect.width
@@ -110,9 +112,11 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 		let factor = base * scale / 100
 		let x = (rect.width - bounds.width * factor) * (position.x + 1) / 2 + horizontal / 100 * rect.width
 		let y = (rect.height - bounds.height * factor) * (position.y + 1) / 2 + vertical / 100 * rect.height
-		return image.transformed(by: .init(translationX: -bounds.minX, y: -bounds.minY))
-			.transformed(by: CGAffineTransform(scaleX: factor, y: factor).concatenating(.init(translationX: x, y: y)))
-			.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)]).cropped(to: rect)
+		let positioned = image.transformed(by: .init(translationX: -bounds.minX, y: -bounds.minY))
+			.transformed(by: CGAffineTransform(scaleX: factor, y: factor).concatenating(.init(translationX: x, y: y))).cropped(to: rect)
+		let result = imageTransparent == false
+			? positioned.composited(over: CIImage(color: (imageBackground ?? .black).ci).cropped(to: rect)) : positioned
+		return result.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)]).cropped(to: rect)
 	}
 }
 
