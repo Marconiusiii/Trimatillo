@@ -1001,7 +1001,7 @@ private struct ScrubAudioWindow {
 		var quality = MediaQuality()
 		var layers: [(CMTimeRange, AVMutableVideoCompositionLayerInstruction)] = []
 		var transitionLayers: [TransitionVideoLayer] = []
-		let generatedVideoIDs = Set(project.sources.filter { $0.generator != nil && $0.picture != nil }.map(\.id))
+		let generatedVideoIDs = Set(project.sources.filter { ($0.generator != nil || $0.isStillImage) && $0.picture != nil }.map(\.id))
 		let usesTransitions = project.transitions?.isEmpty == false || project.placements.contains { $0.compositing != nil || generatedVideoIDs.contains($0.sourceID) }
 		let preparedMedia = StereoMedia()
 		var collectedSpatial: [CMPersistentTrackID: [SpatialSection]] = [:]
@@ -1075,7 +1075,17 @@ private struct ScrubAudioWindow {
 						let available = try await input.load(.timeRange)
 						let transitionMedia = project.transitionMedia(for: clip, channel: type == .audio ? channel : track.id)
 						var cursor = transitionMedia.start
-						for range in transitionMedia.ranges {
+						for originalRange in transitionMedia.ranges {
+							if source.isStillImage {
+								let sample = CMTimeRange(start: available.start, duration: min(available.duration, originalRange.duration))
+								try output.insertTimeRange(sample, of: input, at: cursor)
+								if sample.duration != originalRange.duration {
+									output.scaleTimeRange(CMTimeRange(start: cursor, duration: sample.duration), toDuration: originalRange.duration)
+								}
+								cursor = cursor + originalRange.duration
+								continue
+							}
+							let range = originalRange
 							let overlap = range.intersection(available)
 							if overlap.isValid && !overlap.isEmpty {
 								let (sourceTrack, sourceRange) = type == .audio ? try await preparedMedia.source(access.asset, track: input, range: overlap) : (input, overlap)
@@ -1112,7 +1122,7 @@ private struct ScrubAudioWindow {
 								range: CMTimeRange(start: transitionMedia.start, end: cursor),
 								transform: transform.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
 									.concatenating(CGAffineTransform(scaleX: scale, y: scale)).concatenating(offset),
-								generatedImage: generatedImage,
+								generatedImage: generatedImage, stillImage: access.stillImage,
 								compositing: clip.compositing ?? ClipCompositing()))
 						}
 					}

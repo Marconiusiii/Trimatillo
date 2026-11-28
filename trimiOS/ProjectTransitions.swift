@@ -106,7 +106,7 @@ nonisolated struct ProjectTransition: Codable, Equatable, Identifiable {
 				clip.duration.seconds >= (edge == .between ? seconds / 2 : seconds) else {
 				throw ProjectFailure("Shorten the transition or extend the clip in the Cutting Board.")
 			}
-			if edge == .between && style.extendsMedia {
+			if edge == .between && style.extendsMedia && !source.isStillImage {
 				let available = id == outgoing ? source.duration.seconds - (clip.ranges.last?.range.end.seconds ?? source.duration.seconds) :
 					(clip.ranges.first?.range.start.seconds ?? 0)
 				guard available + 0.000001 >= seconds / 2 else {

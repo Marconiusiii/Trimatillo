@@ -113,6 +113,7 @@ struct ProjectEditorView: View {
 	@State private var expanded = true
 	@State private var pickingFile = false
 	@State private var pickingPhoto = false
+	@State private var libraryMedia = PhotoClipPickerView.Media.videos
 	@State private var confirmedPhoto: SelectedPhotoClip?
 	@State private var confirmedPhotoItems: [PhotosPickerItem] = []
 	@State private var importFocus: UUID?
@@ -280,7 +281,7 @@ struct ProjectEditorView: View {
 			.sheet(item: $effects, onDismiss: { focus = trigger }) { track in
 				trackEffectsSheet(track)
 			}
-			.fileImporter(isPresented: $pickingFile, allowedContentTypes: [.movie, .audio]) { result in
+			.fileImporter(isPresented: $pickingFile, allowedContentTypes: [.movie, .audio, .jpeg, .png, .heic, .heif]) { result in
 				if case .success(let url) = result { fileImportStarted = true; importSource { try await ProjectMediaSource.file(url) } }
 				else if case .failure(let problem) = result, (problem as NSError).code != NSUserCancelledError { error = "Could not open the file. Choose it again in Files." }
 				focus = trigger
@@ -291,18 +292,16 @@ struct ProjectEditorView: View {
 					confirmedPhotoItems = []
 					importSources(items.map { item in {
 						let clip = try await SelectedPhotoClip.load(item)
-						guard let id = item.itemIdentifier else { throw ProjectFailure("Choose the original video in Photo Library.") }
-						return try await ProjectMediaSource.photo(id, asset: clip.asset)
+						return try await clip.projectSource()
 					} })
 				} else if let clip = confirmedPhoto {
 					confirmedPhoto = nil
 					importSource {
-						guard let id = clip.item.itemIdentifier else { throw ProjectFailure("Choose the original video in Photo Library.") }
-						return try await ProjectMediaSource.photo(id, asset: clip.asset)
+						return try await clip.projectSource()
 					}
 				} else { focus = trigger }
 			}) {
-				PhotoClipPickerView(useClips: reconnect == nil ? { confirmedPhotoItems = $0 } : nil) { confirmedPhoto = $0 }
+				PhotoClipPickerView(media: libraryMedia, title: libraryMedia.title, useClips: reconnect == nil ? { confirmedPhotoItems = $0 } : nil) { confirmedPhoto = $0 }
 			}
 			.onChange(of: pickingFile) { _, presented in if !presented && !fileImportStarted { focus = trigger } }
 			.sheet(item: $renaming, onDismiss: { renamingClip = false; renameFocused = false; focus = trigger }) { source in
@@ -1337,21 +1336,27 @@ struct ProjectEditorView: View {
 
 	private func sourcePicker(_ title: String, source: UUID?) -> some View {
 		Menu {
-			Button("Photo Library") { pick(source, files: false) }
+			Button("Photo Library") { pick(source, files: false, media: .photos) }
+			Button("Video Library") { pick(source, files: false, media: .videos) }
 			Button("Files") { pick(source, files: true) }
 		} label: { Text(title).editorTouchRow(alignment: .leading) }
-		.accessibilityAction(named: "Photo Library") { pick(source, files: false) }
+		.accessibilityAction(named: "Photo Library") { pick(source, files: false, media: .photos) }
+		.accessibilityAction(named: "Video Library") { pick(source, files: false, media: .videos) }
 		.accessibilityAction(named: "Files") { pick(source, files: true) }
 		.accessibilityFocused($focus, equals: "import")
 	}
 
-	private func pick(_ id: UUID?, files: Bool) {
+	private func pick(_ id: UUID?, files: Bool, media: PhotoClipPickerView.Media? = nil) {
 		playback.releaseAudio()
 		fileImportStarted = false
 		importFocus = nil
 		reconnect = id
 		trigger = id?.uuidString ?? "import"
-		if files { pickingFile = true } else { pickingPhoto = true }
+		if files { pickingFile = true }
+		else {
+			libraryMedia = media ?? (project.sources.first { $0.id == id }?.isStillImage == true ? .photos : .videos)
+			pickingPhoto = true
+		}
 	}
 
 	private func cancelClipLoad() {
@@ -1380,13 +1385,19 @@ struct ProjectEditorView: View {
 				var next = project
 				if let replacing, let index = next.sources.firstIndex(where: { $0.id == replacing }), var source = imported.first {
 					let original = next.sources[index]
-					guard original.duration.time == source.duration.time, (original.picture == nil) == (source.picture == nil),
+					guard original.isStillImage == source.isStillImage, (source.isStillImage || original.duration.time == source.duration.time), (original.picture == nil) == (source.picture == nil),
 						original.hasAudio == source.hasAudio else { throw ProjectFailure("Choose the original clip with the same duration and media type.") }
 					source.id = replacing
 					source.projectName = original.projectName
+					if source.isStillImage { source.duration = original.duration; source.imageCompositing = original.imageCompositing }
 					next.sources[index] = source
 					imported = [source]
-				} else { next.sources.append(contentsOf: imported) }
+				} else {
+					if let start = project.markIn, let end = project.markOut, end.time > start.time {
+						for index in imported.indices where imported[index].isStillImage { imported[index].duration = ProjectTime(end.time - start.time) }
+					}
+					next.sources.append(contentsOf: imported)
+				}
 				try save(next, action: replacing == nil ? (imported.count == 1 ? "Import Clip" : "Import Clips") : "Reconnect Clip")
 				expanded = true
 				importFocus = imported.first?.id
@@ -1443,7 +1454,12 @@ struct ProjectEditorView: View {
 				if let definition = placement?.generatorOverride { effective.reference = .generated(definition) }
 				let access = try await effective.open()
 				try Task.checkCancellation()
-				let session = try await CuttingBoardSession.openReferenced(asset: access.asset, title: placement?.displayName(for: source) ?? source.displayName, access: access, ranges: placement?.ranges.map(\.range), generatedFrame: source.generator == nil ? nil : source.picture?.frame.time)
+				let session = try await CuttingBoardSession.openReferenced(asset: access.asset, title: placement?.displayName(for: source) ?? source.displayName, access: access, ranges: placement?.ranges.map(\.range) ?? (source.isStillImage ? [CMTimeRange(start: .zero, duration: source.duration.time)] : nil), generatedFrame: source.isStillImage ? project.frame : source.generator == nil ? nil : source.picture?.frame.time)
+				if let image = access.stillImage, let picture = project.picture ?? source.picture {
+					let size = CGSize(width: picture.width, height: picture.height)
+					let settings = placement?.compositing ?? source.imageCompositing ?? ClipCompositing()
+					session.setImagePreview(settings.applyStill(image, rect: CGRect(origin: .zero, size: size)), size: size, frame: project.frame, sourceImage: image)
+				}
 				try await session.waitForOpeningPlayback()
 				try Task.checkCancellation()
 				board = ProjectBoard(source: source, placement: placement, session: session)
@@ -1473,10 +1489,15 @@ struct ProjectEditorView: View {
 						return nil
 					} catch { return error.localizedDescription }
 				})
-			}, compositingSheet: board.placement == nil || kind != .video ? nil : {
+			}, compositingSheet: (board.placement == nil && !board.source.isStillImage) || kind != .video ? nil : {
+				if board.source.isStillImage {
+					let source = project.sources.first { $0.id == board.source.id } ?? board.source
+					let clip = project.placements.first { $0.id == board.placement?.id }
+					return AnyView(StillImageEditor(project: project, source: source, clip: clip, session: board.session, previewTrack: destination(), previewStart: playback.position, save: save))
+				}
 				guard let clip = project.placements.first(where: { $0.id == board.placement?.id }) else { return AnyView(EmptyView()) }
 				return AnyView(ClipCompositingSheet(project: project, clip: clip, save: save))
-			})
+			}, compositingTitle: board.source.isStillImage ? "Image Settings" : "Compositing")
 	}
 
 	private func place(_ editing: ProjectBoard, mode: PlacementMode, track: TimelineTrack, newName: String? = nil, omitAudio: Bool = false,
@@ -1496,7 +1517,9 @@ struct ProjectEditorView: View {
 		case .update: start = editing.placement?.start.time ?? .zero
 		default: start = playback.position
 		}
-		try next.place(editing.source, ranges: ranges, at: start, on: destination, mode: mode,
+		var source = next.sources.first { $0.id == editing.source.id } ?? editing.source
+		if source.isStillImage, !updating, let clip = next.placements.first(where: { $0.id == editing.placement?.id }) { source.imageCompositing = clip.compositing ?? source.imageCompositing }
+		try next.place(source, ranges: ranges, at: start, on: destination, mode: mode,
 			replacing: updating ? editing.placement?.id : nil, omitAudio: updating ? editing.placement?.omitAudio == true : omitAudio)
 		let action: String = switch mode {
 		case .append: "Append"
@@ -1525,7 +1548,7 @@ struct ProjectEditorView: View {
 		if let point = next.markOut, point.time > next.duration { next.markOut = nil }
 		next.cleanTransitions()
 		try next.validateTransitions()
-		next.version = 12
+		next.version = 13
 		try saves.enqueue(next, replacing: project)
 		undo.append(HistoryEntry(project: project, action: action))
 		redo.removeAll()

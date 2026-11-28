@@ -8,6 +8,7 @@ nonisolated struct TransitionVideoLayer {
 	let range: CMTimeRange
 	let transform: CGAffineTransform
 	var generatedImage: CIImage? = nil
+	var stillImage: CIImage? = nil
 	var compositing: ClipCompositing = ClipCompositing()
 }
 
@@ -86,6 +87,7 @@ nonisolated class TransitionCompositor: NSObject, AVVideoCompositing, @unchecked
 				let black = CIImage(color: .black).cropped(to: rect)
 				func image(_ layer: TransitionVideoLayer?) -> CIImage {
 					guard let layer else { return CIImage.empty() }
+					if let still = layer.stillImage { return layer.compositing.applyStill(still, rect: rect) }
 					if let generated = layer.generatedImage { return layer.compositing.apply(generated, rect: rect) }
 					guard let frame = request.sourceFrame(byTrackID: layer.id) else { return CIImage.empty() }
 					let source = CIImage(cvPixelBuffer: frame)

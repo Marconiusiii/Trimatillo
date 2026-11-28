@@ -84,7 +84,7 @@ nonisolated struct ProjectPicture: Codable, Equatable {
 
 nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 	var id = UUID()
-	var version = 12
+	var version = 13
 	var name: String
 	var picture: ProjectPicture?
 	var matchesMedia: Bool?
@@ -281,7 +281,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 	mutating func place(_ source: ProjectMediaSource, ranges: [CMTimeRange], at start: CMTime,
 		on track: TimelineTrack, mode: PlacementMode, replacing id: UUID? = nil, omitAudio: Bool = false) throws {
 		guard tracks.contains(track), track.kind == (source.picture == nil ? .audio : .video), start >= .zero,
-			!ranges.isEmpty, ranges.allSatisfy({ $0.isValid && $0.start >= .zero && $0.duration > .zero && $0.end <= source.duration.time }) else {
+			!ranges.isEmpty, ranges.allSatisfy({ $0.isValid && $0.start >= .zero && $0.duration > .zero && $0.end <= source.availableDuration }) else {
 			throw ProjectFailure("Choose a compatible track and a valid clip range.")
 		}
 		var start = start
@@ -296,7 +296,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 			labelIndex: previous?.labelIndex, track: track.kind,
 			additionalTrack: track.id == track.kind.rawValue ? nil : track.id, omitAudio: omitAudio,
 			loudnessGain: previous?.sourceID == source.id ? previous?.loudnessGain : nil,
-			generatorOverride: previous?.generatorOverride, compositing: previous?.compositing,
+			generatorOverride: previous?.generatorOverride, compositing: previous?.compositing ?? source.imageCompositing,
 			start: ProjectTime(start), ranges: ranges.map(ProjectRange.init))
 		if mode == .update || mode == .append {
 			let existing = clips(on: track)
@@ -471,7 +471,7 @@ nonisolated enum ProjectLibrary {
 	static func load(_ url: URL) throws -> EditingProject {
 		var project = try JSONDecoder().decode(EditingProject.self, from: data(at: manifest(url)))
 		if let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent), id != project.id { throw CocoaError(.fileReadCorruptFile) }
-		guard (1...12).contains(project.version) else { throw ProjectFailure("Update Trimatillo to open this project.") }
+		guard (1...13).contains(project.version) else { throw ProjectFailure("Update Trimatillo to open this project.") }
 		try validate(project)
 		try project.validateTransitions()
 		if project.version < 3 { project.restoreAudioPartners() }
@@ -499,6 +499,10 @@ nonisolated enum ProjectLibrary {
 		var sources = [UUID: ProjectMediaSource]()
 		for source in project.sources {
 			if case .recording(let owner, _) = source.reference, owner != project.id { throw corrupt }
+			if source.isStillImage {
+				guard source.picture != nil, !source.hasAudio, source.duration.seconds <= 86400, source.generator == nil, source.imageCompositing?.isValid ?? true else { throw corrupt }
+				if case .recording = source.reference { throw corrupt }
+			}
 			if let generator = source.generator {
 				guard generator.isValid, source.duration == generator.source.duration, source.picture == generator.source.picture, source.hasAudio == generator.source.hasAudio else { throw corrupt }
 			}
@@ -539,7 +543,7 @@ nonisolated enum ProjectLibrary {
 			}
 			for range in clip.ranges {
 				guard validTime(range.start), validTime(range.length), range.length.value > 0,
-					range.range.end.isNumeric, range.range.end <= source.duration.time else { throw corrupt }
+					range.range.end.isNumeric, range.range.end <= source.availableDuration else { throw corrupt }
 			}
 			let end = clip.end
 			guard end.isNumeric, end.seconds * 48000 < Double(Int64.max),

@@ -1,13 +1,18 @@
 import AVFoundation
 import Photos
+import CoreImage
+import ImageIO
+import UniformTypeIdentifiers
 
 nonisolated final class ProjectMediaAccess: @unchecked Sendable {
 	let asset: AVAsset
+	let stillImage: CIImage?
 	private let scoped: URL?
 	private let generatedFile: ExportFile?
 
-	init(asset: AVAsset, scoped: URL? = nil, generatedFile: ExportFile? = nil) {
+	init(asset: AVAsset, scoped: URL? = nil, generatedFile: ExportFile? = nil, stillImage: CIImage? = nil) {
 		self.asset = asset
+		self.stillImage = stillImage
 		self.scoped = scoped
 		self.generatedFile = generatedFile
 	}
@@ -28,14 +33,21 @@ nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 	var projectName: String?
 	var displayName: String { projectName ?? name }
 	var reference: Reference
-	let duration: ProjectTime
+	var duration: ProjectTime
 	let picture: ProjectPicture?
 	let hasAudio: Bool
+	var stillImage: Bool?
+	var imageCompositing: ClipCompositing?
+	var isStillImage: Bool { stillImage == true }
+	var availableDuration: CMTime { isStillImage ? ProjectTime(seconds: 86400).time : duration.time }
 
 	@MainActor static func file(_ url: URL) async throws -> Self {
 		let accessed = url.startAccessingSecurityScopedResource()
 		defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 		let data = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+		if let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) {
+			return try await imageSource(data: readImageFile(url), name: url.lastPathComponent, reference: .file(data))
+		}
 		return try await inspect(asset: AVURLAsset(url: url), name: url.lastPathComponent, reference: .file(data))
 	}
 
@@ -80,10 +92,10 @@ nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 		return Self(name: name, reference: reference, duration: ProjectTime(duration), picture: picture, hasAudio: audio != nil)
 	}
 
-	@MainActor private static func photoAsset(_ id: String, cloud: String?) async throws -> PHAsset {
+	@MainActor static func photoAsset(_ id: String, cloud: String?) async throws -> PHAsset {
 		let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
 		guard status == .authorized || status == .limited else {
-			throw ProjectFailure("Allow access to the selected video in Settings, then choose it again.")
+			throw ProjectFailure("Allow access to the selected media in Settings, then choose it again.")
 		}
 		if let photo = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject { return photo }
 		if let cloud {
@@ -91,7 +103,7 @@ nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 			if let mapping = PHPhotoLibrary.shared().localIdentifierMappings(for: [key])[key],
 				let local = try? mapping.get(), let photo = PHAsset.fetchAssets(withLocalIdentifiers: [local], options: nil).firstObject { return photo }
 		}
-		throw ProjectFailure("Open Project Media and reconnect the video from Photos.")
+		throw ProjectFailure("Open Project Media and reconnect the clip from Photos.")
 	}
 
 	@MainActor private static func video(_ photo: PHAsset) async throws -> AVAsset {
@@ -129,6 +141,17 @@ nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 	}
 
 	@MainActor func open() async throws -> ProjectMediaAccess {
+		if isStillImage {
+			let image = try await loadStillImage()
+			var carrier = GeneratorDefinition()
+			carrier.kind = .black
+			carrier.seconds = 86400
+			// The original image is composited at project resolution. The small carrier only supplies timing.
+			let ratio = image.extent.width / image.extent.height
+			carrier.picture.width = ratio >= 1 ? 640 : max(2, Int(640 * ratio))
+			carrier.picture.height = ratio >= 1 ? max(2, Int(640 / ratio)) : 640
+			return try await GeneratorRenderer.access(carrier, still: image)
+		}
 		switch reference {
 		case .generated(let definition): return try await GeneratorRenderer.access(definition)
 		case .recording(let project, let id):

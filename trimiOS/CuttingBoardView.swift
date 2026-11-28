@@ -89,6 +89,7 @@ struct BoardProjectActions {
 	let update: (() -> Void)?
 	let placementSheet: (_ directTouch: Bool, _ placed: @escaping (String) -> Void) -> AnyView
 	var compositingSheet: (() -> AnyView)? = nil
+	var compositingTitle = "Compositing"
 }
 
 struct CuttingBoardView: View {
@@ -359,7 +360,7 @@ struct CuttingBoardView: View {
 
 	private func editCommands(fromMenu: Bool) -> [EditorMenuAction] {
 		var actions: [EditorMenuAction] = []
-		if projectActions?.compositingSheet != nil { actions.append(EditorMenuAction("Compositing") { session.releaseAudio(); showingCompositing = true }) }
+		if projectActions?.compositingSheet != nil { actions.append(EditorMenuAction(projectActions?.compositingTitle ?? "Compositing") { session.releaseAudio(); showingCompositing = true }) }
 		if session.canRedo { actions.append(EditorMenuAction("Redo") { session.redo() }) }
 		actions.append(EditorMenuAction("Mark In Here") { session.mark(true) })
 		actions.append(EditorMenuAction("Mark Out Here") { session.mark(false) })

@@ -78,6 +78,10 @@ nonisolated struct GeneratorColor: Codable, Equatable {
 }
 
 nonisolated struct ClipCompositing: Codable, Equatable {
+	enum ImageSizing: String, Codable, CaseIterable {
+		case original = "Original Size", fit = "Fit", fill = "Fill"
+	}
+	var imageSizing: ImageSizing?
 	enum Blend: String, Codable, CaseIterable {
 		case normal = "Normal", multiply = "Multiply", screen = "Screen", overlay = "Overlay"
 		var filter: String { switch self { case .normal: "CISourceOverCompositing"; case .multiply: "CIMultiplyBlendMode"; case .screen: "CIScreenBlendMode"; case .overlay: "CIOverlayBlendMode" } }
@@ -94,6 +98,20 @@ nonisolated struct ClipCompositing: Codable, Equatable {
 		let x = (rect.width - rect.width * s) / 2 * (1 + position.x) + horizontal / 100 * rect.width
 		let y = (rect.height - rect.height * s) / 2 * (1 + position.y) + vertical / 100 * rect.height
 		return image.transformed(by: CGAffineTransform(scaleX: s, y: s).concatenating(.init(translationX: x, y: y)))
+			.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)]).cropped(to: rect)
+	}
+	func applyStill(_ image: CIImage, rect: CGRect) -> CIImage {
+		let bounds = image.extent
+		let base: CGFloat = switch imageSizing ?? .fit {
+		case .original: 1
+		case .fit: min(rect.width / bounds.width, rect.height / bounds.height)
+		case .fill: max(rect.width / bounds.width, rect.height / bounds.height)
+		}
+		let factor = base * scale / 100
+		let x = (rect.width - bounds.width * factor) * (position.x + 1) / 2 + horizontal / 100 * rect.width
+		let y = (rect.height - bounds.height * factor) * (position.y + 1) / 2 + vertical / 100 * rect.height
+		return image.transformed(by: .init(translationX: -bounds.minX, y: -bounds.minY))
+			.transformed(by: CGAffineTransform(scaleX: factor, y: factor).concatenating(.init(translationX: x, y: y)))
 			.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity / 100)]).cropped(to: rect)
 	}
 }
@@ -160,9 +178,9 @@ nonisolated enum GeneratorRenderer {
 		return CIImage(cgImage: output)
 	}
 
-	@concurrent static func access(_ definition: GeneratorDefinition) async throws -> ProjectMediaAccess {
+	@concurrent static func access(_ definition: GeneratorDefinition, still: CIImage? = nil) async throws -> ProjectMediaAccess {
 		guard definition.isValid else { throw CocoaError(.fileReadCorruptFile) }
-		if let cached = await GeneratorAssetCache.shared.get(definition) { return cached }
+		if still == nil, let cached = await GeneratorAssetCache.shared.get(definition) { return cached }
 		let file = try ExportFile(name: "Generated Clip", suffix: definition.kind == .silence ? "caf" : "mov")
 		if definition.kind == .silence {
 			let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
@@ -191,7 +209,8 @@ nonisolated enum GeneratorRenderer {
 				var pixel: CVPixelBuffer?
 				guard let pool = adaptor.pixelBufferPool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixel) == kCVReturnSuccess, let pixel else { throw CocoaError(.fileWriteOutOfSpace) }
 				let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-				let image = try image(definition, size: bounds.size).composited(over: CIImage(color: .black)).cropped(to: bounds)
+				let image = try (still.map { ClipCompositing().applyStill($0, rect: bounds) } ?? image(definition, size: bounds.size))
+					.composited(over: CIImage(color: .black)).cropped(to: bounds)
 				CIContext().render(image, to: pixel, bounds: bounds, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
 				for index in 0..<2 {
 					while !input.isReadyForMoreMediaData {
@@ -221,9 +240,9 @@ nonisolated enum GeneratorRenderer {
 		guard let output = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw CocoaError(.featureUnsupported) }
 		try output.insertTimeRange(range, of: input, at: .zero)
 		output.scaleTimeRange(CMTimeRange(start: .zero, duration: range.duration), toDuration: ProjectTime(seconds: definition.seconds).time)
-		let access = ProjectMediaAccess(asset: composition, generatedFile: file)
+		let access = ProjectMediaAccess(asset: composition, generatedFile: file, stillImage: still)
 		try Task.checkCancellation()
-		await GeneratorAssetCache.shared.put(definition, access: access)
+		if still == nil { await GeneratorAssetCache.shared.put(definition, access: access) }
 		return access
 	}
 }

@@ -6,15 +6,27 @@ import SwiftUI
 
 struct SelectedPhotoClip {
 	let item: PhotosPickerItem
-	let asset: AVAsset
+	let asset: AVAsset?
+	var image: UIImage? = nil
 	private let transferredMovie: ImportedMovie?
 
 	static func load(_ item: PhotosPickerItem) async throws -> Self {
+		if item.supportedContentTypes.contains(where: { $0.conforms(to: .image) }) && !item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+			guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+			return Self(item: item, asset: nil, image: try await ProjectMediaSource.imagePreview(data), transferredMovie: nil)
+		}
 		if let id = item.itemIdentifier, let asset = try await ProjectMediaSource.accessibleVideo(id) {
 			return Self(item: item, asset: asset, transferredMovie: nil)
 		}
 		let movie = try await transfer(item)
 		return Self(item: item, asset: AVURLAsset(url: movie.url), transferredMovie: movie)
+	}
+
+	func projectSource() async throws -> ProjectMediaSource {
+		guard let id = item.itemIdentifier else { throw ProjectFailure("Choose the original media in Photo Library.") }
+		if let asset { return try await ProjectMediaSource.photo(id, asset: asset) }
+		guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+		return try await ProjectMediaSource.photoImage(id, data: data)
 	}
 
 	func openCuttingBoard() async throws -> CuttingBoardSession {
@@ -45,10 +57,19 @@ private final class PhotoPreviewRequest: Identifiable {
 }
 
 struct PhotoClipPickerView: View {
+	enum Media {
+		case photos, videos
+		var title: String { self == .photos ? "Photo Library" : "Video Library" }
+		var filter: PHPickerFilter { self == .photos ? .images : .videos }
+	}
 	let use: (SelectedPhotoClip) -> Void
 	let useClips: (([PhotosPickerItem]) -> Void)?
+	let media: Media
+	let title: String
 
-	init(useClips: (([PhotosPickerItem]) -> Void)? = nil, use: @escaping (SelectedPhotoClip) -> Void) {
+	init(media: Media = .videos, title: String = "Photo Library", useClips: (([PhotosPickerItem]) -> Void)? = nil, use: @escaping (SelectedPhotoClip) -> Void) {
+		self.media = media
+		self.title = title
 		self.useClips = useClips
 		self.use = use
 	}
@@ -64,10 +85,10 @@ struct PhotoClipPickerView: View {
 	var body: some View {
 		NavigationStack {
 			PhotosPicker(selection: $selection, maxSelectionCount: useClips == nil ? 1 : nil, selectionBehavior: useClips == nil ? .continuous : .continuousAndOrdered,
-				matching: .videos, preferredItemEncoding: .current, photoLibrary: .shared()) { Text("Photo Library") }
+				matching: media.filter, preferredItemEncoding: .current, photoLibrary: .shared()) { Text(title) }
 				.photosPickerStyle(.inline)
 				.photosPickerDisabledCapabilities(.selectionActions)
-				.navigationTitle("Photo Library")
+				.navigationTitle(title)
 				.navigationBarTitleDisplayMode(.inline)
 				.toolbar {
 					ToolbarItem(placement: .topBarLeading) { Button("Cancel") { dismiss() } }
@@ -85,7 +106,7 @@ struct PhotoClipPickerView: View {
 		}
 		.alert("Choose a Clip", isPresented: $selectionError) {
 			Button("OK", role: .cancel) {}
-		} message: { Text("Select at least one video to preview.") }
+		} message: { Text("Select at least one clip to preview.") }
 		.sheet(isPresented: $reviewing, onDismiss: { if confirmed { dismiss() } else { previewFocused = true } }) {
 			PhotoClipsPreview(items: selection) { items in
 				useClips?(items)
@@ -135,9 +156,15 @@ struct PhotoClipPickerView: View {
 			let candidate = try await request.preparation.value
 			try Task.checkCancellation()
 			guard generation == self.generation else { return }
-			try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
 			clip = candidate
-			let item = AVPlayerItem(asset: candidate.asset)
+			if candidate.image != nil {
+				ready = true
+				if announce { AccessibilityNotification.Announcement("Clip preview ready").post() }
+				return
+			}
+			guard let asset = candidate.asset else { throw CocoaError(.fileReadCorruptFile) }
+			try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+			let item = AVPlayerItem(asset: asset)
 			if !announce { item.preferredForwardBufferDuration = 1 }
 			let player = AVPlayer()
 			self.player = player
@@ -158,7 +185,7 @@ struct PhotoClipPickerView: View {
 			player.replaceCurrentItem(with: item)
 		} catch {
 			if !Task.isCancelled, generation == self.generation {
-				failure = (error as? ProjectFailure)?.localizedDescription ?? "Could not load the preview. Go back and choose the video again."
+				failure = (error as? ProjectFailure)?.localizedDescription ?? "Could not load the preview. Go back and choose the clip again."
 			}
 		}
 	}
@@ -166,6 +193,7 @@ struct PhotoClipPickerView: View {
 	func prepare(_ request: PhotoPreviewRequest) async throws {
 		await load(request, announce: false)
 		try Task.checkCancellation()
+		if ready && clip?.image != nil { return }
 		guard failure == nil, let player, let item = player.currentItem else { throw CocoaError(.fileReadCorruptFile) }
 		try await withTaskCancellationHandler {
 			try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -215,7 +243,7 @@ struct PhotoClipPickerView: View {
 
 	func preparationFailed() {
 		stop()
-		failure = "Could not prepare this video. Turn off Include Clip to import the other videos, or go back and choose it again."
+		failure = "Could not prepare this clip. Turn off Include Clip to import the other clips, or go back and choose it again."
 	}
 
 	func stop() {
@@ -254,6 +282,9 @@ private struct PhotoPreviewContent: View {
 	var body: some View {
 		VStack(spacing: 0) {
 			if let failure = playback.failure { Text(failure).padding() }
+			else if playback.ready, let image = playback.clip?.image {
+				Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Image Preview")
+			}
 			else if playback.ready, let player = playback.player {
 				VideoPlayer(player: player).accessibilityAction(.magicTap) { playback.toggle() }
 			} else { LoadingStatusView("Loading Clip Preview") }
@@ -377,7 +408,7 @@ private struct PhotoClipsPreview: View {
 		}
 		.alert("Include a Clip", isPresented: $inclusionError) {
 			Button("OK", role: .cancel) {}
-		} message: { Text("Turn on Include Clip for at least one video, then choose Use Clips.") }
+		} message: { Text("Turn on Include Clip for at least one clip, then choose Use Clips.") }
 		.task {
 			if UIAccessibility.isVoiceOverRunning {
 				var message = AttributedString("Preparing Clip Previews")

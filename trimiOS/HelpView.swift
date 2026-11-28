@@ -116,6 +116,13 @@ private enum HelpTopic: String, CaseIterable {
 				"Open Typography to change font, bold, Font Size in points, or line spacing. Layout controls text position, safe margin, and width.",
 				"Choose Append, Insert at Playhead, Overwrite at Playhead, or New Track at Playhead. Enter a track name when creating a new track. Choose Preview to play the result in the project before adding it.",
 				"Enable Shift Other Tracks to move later clips, captions, and descriptions on other tracks by the generator's duration. Entries beginning before the placement time stay where they are. Leave it off to change only the destination track and its linked audio."
+			]), HelpSection("Add photos and graphics", numbered: true, [
+				"Choose Import Media in Project Media, then select a photo from Photo Library or a JPEG, PNG, or HEIF image from Files.",
+				"Open the image's Cutting Board and choose Image Settings from Edit Actions. Duration in Seconds starts at five seconds, or uses the project's marked In and Out range at import.",
+				"Choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. Parts outside the frame are cropped.",
+				"Choose Center, an edge, or a corner with Position. Scale resizes the image around that position. Horizontal Offset and Vertical Offset move it across the frame. Transparent margins count as part of the image.",
+				"Use Opacity and Blend Mode to combine the image with footage underneath. Preview shows the result in the project.",
+				"Append the image or use Add at Playhead to choose its track and placement. Apply fades and transitions through the clip's actions or the Transitions menu. Reopen a timeline image's Cutting Board to change its duration and appearance independently of other copies."
 			]), HelpSection("Set generator colors", numbered: true, [
 				"Choose a preset color, or enable Custom Color and enter Red, Green, and Blue values from 0 to 255."
 			]), HelpSection("Edit a generated clip", numbered: true, [
@@ -215,10 +222,10 @@ private enum HelpTopic: String, CaseIterable {
 				"Open Project Actions beside the project name and choose Project Settings.",
 				"Edit the name, resolution, frame rate, or duration. Resolution and frame rate apply to project playback and export."
 			]), HelpSection("Arrange clips", numbered: true, [
-				"Expand Project Media. Choose Import Media, then Photo Library or Files.",
-				"In Photo Library, select videos in the order you want to import them, then choose Preview Clips. The previews open after preparation finishes.",
-				"With VoiceOver, adjust the Clip Preview page control to move between selected clips. You can also swipe horizontally between pages. Magic Tap plays or pauses the current clip. Changing pages pauses playback.",
-				"Turn off Include Clip to leave a video out of the import. Choose Use Clips to add the included videos to Project Media. VoiceOver focus moves to the first imported clip.",
+				"Expand Project Media and choose Import Media. Choose Photo Library for photos, Video Library for videos, or Files for images, video, and audio.",
+				"In either library, select clips in the order you want to import them, then choose Preview Clips. The previews open after preparation finishes.",
+				"With VoiceOver, adjust the Clip Preview page control to move between selected clips. You can also swipe horizontally between pages. Magic Tap plays or pauses the current video. Changing pages pauses playback.",
+				"Turn off Include Clip to leave an item out of the import. Choose Use Clips to add the included clips to Project Media. VoiceOver focus moves to the first imported clip.",
 				"Choose Open Cutting Board from the source clip's accessibility actions or menu. Trim the clip or cut a marked range.",
 				"Choose Append to add the marked portion after the last clip on the selected compatible track. With fewer than two markers, Append uses the entire current edit. Keep the Cutting Board open to append another passage.",
 				"Primary Audio Track includes the linked sound from Primary Video. The linked clip follows the video through trims, splits, moves, and removal. Use Track Effects on Primary Audio Track to adjust its volume.",

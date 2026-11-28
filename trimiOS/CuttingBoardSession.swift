@@ -1,5 +1,6 @@
 import AVFoundation
 import AudioToolbox
+import CoreImage
 import Photos
 import Combine
 import CoreTransferable
@@ -187,7 +188,7 @@ final class CuttingBoardSession: ObservableObject {
 
 	let player = AVPlayer()
 	let title: String
-	let videoAspect: CGFloat?
+	@Published private(set) var videoAspect: CGFloat?
 	let hasVideo: Bool
 	let hasAudio: Bool
 	private let source: AVAsset
@@ -279,7 +280,35 @@ final class CuttingBoardSession: ObservableObject {
 		}
 	}
 
+	private(set) var originalStillImage: CIImage?
+	private var stillPreview: (CIImage, CGSize, CMTime)?
+	func setImagePreview(_ image: CIImage, size: CGSize, frame: CMTime, sourceImage: CIImage? = nil) {
+		if let sourceImage { originalStillImage = sourceImage }
+		videoAspect = size.width / size.height
+		stillPreview = (image, size, frame)
+		if let item = player.currentItem { item.videoComposition = imageVideoComposition(item.asset) }
+	}
+	private func imageVideoComposition(_ asset: AVAsset) -> AVVideoComposition? {
+		guard let (image, size, frame) = stillPreview else { return nil }
+		let bounds = CGRect(origin: .zero, size: size)
+		let rendered = image.composited(over: CIImage(color: .black)).cropped(to: bounds)
+		let video = AVMutableVideoComposition()
+		video.customVideoCompositorClass = StillPreviewCompositor.self
+		video.instructions = [StillPreviewInstruction(image: rendered, duration: originalDuration)]
+		video.renderSize = size
+		video.frameDuration = frame
+		return video
+	}
+
 	private var generatedFrame: CMTime?
+	func setImageDuration(_ seconds: Double) throws {
+		guard seconds.isFinite, seconds > 0 else { throw ClipEditError.invalidSelection }
+		let length = CMTime(seconds: seconds, preferredTimescale: 600000)
+		guard length <= originalDuration else { throw ClipEditError.invalidSelection }
+		if length == duration { return }
+		try apply(Snapshot(timeline: ClipEditTimeline(sourceRanges: [CMTimeRange(start: .zero, duration: length)]),
+			position: min(state.position, length)), action: "Image Duration")
+	}
 
 	static func openReferenced(asset: AVAsset, title: String, access: AnyObject, ranges: [CMTimeRange]?, generatedFrame: CMTime? = nil) async throws -> CuttingBoardSession {
 		let session = try await load(asset: asset, title: title)
@@ -361,6 +390,7 @@ final class CuttingBoardSession: ObservableObject {
 	private func installItem(_ asset: AVAsset) {
 		if let endObservation { NotificationCenter.default.removeObserver(endObservation) }
 		let item = AVPlayerItem(asset: asset)
+		item.videoComposition = imageVideoComposition(asset)
 		player.replaceCurrentItem(with: item)
 		endObservation = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
 			object: item, queue: .main) { [weak self] _ in
@@ -1439,5 +1469,44 @@ extension CuttingBoardSession {
 			}
 		}
 		return buffer
+	}
+}
+
+// Still previews draw the image directly, independently of the carrier's encoded pixels.
+nonisolated private final class StillPreviewInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
+	let image: CIImage
+	let timeRange: CMTimeRange
+	let enablePostProcessing = false
+	let containsTweening = false
+	let passthroughTrackID = kCMPersistentTrackID_Invalid
+	let requiredSourceTrackIDs: [NSValue]? = []
+	init(image: CIImage, duration: CMTime) {
+		self.image = image
+		timeRange = CMTimeRange(start: .zero, duration: duration)
+	}
+}
+
+nonisolated private final class StillPreviewCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
+	var sourcePixelBufferAttributes: [String: any Sendable]? { [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA] }
+	var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] {
+		[kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true]
+	}
+	private let context = CIContext(options: [.cacheIntermediates: false])
+	private let queue = DispatchQueue(label: "com.marconius.trimato.still-preview")
+	private let lock = NSLock()
+	private var generation = 0
+	func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+	func cancelAllPendingVideoCompositionRequests() { lock.withLock { generation += 1 } }
+	func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+		let current = lock.withLock { generation }
+		queue.async { [self] in
+			guard lock.withLock({ generation == current }) else { request.finishCancelledRequest(); return }
+			autoreleasepool {
+				guard let instruction = request.videoCompositionInstruction as? StillPreviewInstruction,
+					let pixel = request.renderContext.newPixelBuffer() else { request.finish(with: CocoaError(.fileReadCorruptFile)); return }
+				context.render(instruction.image, to: pixel, bounds: CGRect(origin: .zero, size: request.renderContext.size), colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+				request.finish(withComposedVideoFrame: pixel)
+			}
+		}
 	}
 }

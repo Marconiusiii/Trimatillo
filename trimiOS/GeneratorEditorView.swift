@@ -266,6 +266,7 @@ struct ClipCompositingSheet: View {
 	var body: some View {
 		NavigationStack {
 			Form {
+				if project.sources.first(where: { $0.id == clip.sourceID })?.isStillImage == true { ImageSizingPicker(settings: $settings) }
 				GeneratorSlider("Opacity", value: $settings.opacity, range: 0...100, unit: "%")
 				Picker("Blend Mode", selection: $settings.blend) { ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
 				Picker("Position", selection: $settings.position) { ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
