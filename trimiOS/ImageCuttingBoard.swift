@@ -116,9 +116,9 @@ struct ImageAppearanceControls: View {
 		CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: {
 			settings.setScale($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize), still: true)
 		}), range: 0...400)
-		CompositingPercentSlider("Horizontal Offset", value: $settings.horizontal)
+		CompositingPercentSlider("Horizontal Offset", value: $settings.horizontal, range: -200...200)
 			.accessibilityHint("Adjusts horizontal position of the image.")
-		CompositingPercentSlider("Vertical Offset", value: $settings.vertical)
+		CompositingPercentSlider("Vertical Offset", value: $settings.vertical, range: -200...200)
 			.accessibilityHint("Adjusts vertical position of the image.")
 		CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
 		Picker("Blend Mode", selection: $settings.blend) {

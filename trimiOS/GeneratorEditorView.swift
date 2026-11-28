@@ -247,9 +247,9 @@ struct GeneratorProjectPreview: View {
 struct CompositingPercentSlider: View {
 	let title: String
 	@Binding var value: Double
-	var range: ClosedRange<Double>? = nil
+	let range: ClosedRange<Double>
 
-	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>? = nil) {
+	init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) {
 		self.title = title
 		_value = value
 		self.range = range
@@ -268,7 +268,7 @@ struct CompositingPercentSlider: View {
 private struct CompositingSliderControl: UIViewRepresentable {
 	let title: String
 	@Binding var value: Double
-	let range: ClosedRange<Double>?
+	let range: ClosedRange<Double>
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 
 	func makeUIView(context: Context) -> Control { Control() }
@@ -277,41 +277,26 @@ private struct CompositingSliderControl: UIViewRepresentable {
 		slider.accessibilityLabel = title
 		slider.tintColor = UIColor(color.accent)
 		slider.isEnabled = context.environment.isEnabled
-		slider.expands = range == nil
 		if !slider.isTracking {
-			if let range {
-				slider.minimumValue = Float(range.lowerBound)
-				slider.maximumValue = Float(range.upperBound)
-			} else { slider.expand(toInclude: value) }
-			slider.value = Float(max(-Double(Float.greatestFiniteMagnitude / 4), min(Double(Float.greatestFiniteMagnitude / 4), value)))
+			slider.minimumValue = Float(range.lowerBound)
+			slider.maximumValue = Float(range.upperBound)
+			slider.value = Float(min(range.upperBound, max(range.lowerBound, value)))
 		}
-		slider.updateValue()
+		// Preserve and report saved values until the user changes this control.
+		slider.accessibilityValue = value.formatted(.number.precision(.fractionLength(0))) + "%"
 	}
 
 	final class Control: UISlider {
 		var changed: ((Double) -> Void)?
-		var expands = false
 		override init(frame: CGRect) {
 			super.init(frame: frame)
 			minimumValue = -200
 			maximumValue = 200
 			isContinuous = true
 			addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
-			addTarget(self, action: #selector(finishDragging), for: [.touchUpInside, .touchUpOutside, .touchCancel])
 		}
 		@available(*, unavailable)
 		required init?(coder: NSCoder) { fatalError() }
-
-		func expand(toInclude proposed: Double) {
-			let limit = Double(Float.greatestFiniteMagnitude / 4)
-			let bounded = max(-limit, min(limit, proposed))
-			if bounded <= Double(minimumValue) {
-				minimumValue = Float(max(-limit, (bounded / 200).rounded(.down) * 200 - 200))
-			}
-			if bounded >= Double(maximumValue) {
-				maximumValue = Float(min(limit, (bounded / 200).rounded(.up) * 200 + 200))
-			}
-		}
 
 		func updateValue() { accessibilityValue = Double(value).formatted(.number.precision(.fractionLength(0))) + "%" }
 		@objc private func sliderChanged() {
@@ -319,19 +304,13 @@ private struct CompositingSliderControl: UIViewRepresentable {
 			updateValue()
 			changed?(Double(value))
 		}
-		@objc private func finishDragging() {
-			// Keep the drag mapping stable until the finger lifts.
-			if expands { expand(toInclude: Double(value)) }
-		}
 		override func accessibilityIncrement() {
 			let next = Double(value) + 10
-			if expands { expand(toInclude: next) }
 			value = min(maximumValue, Float(next))
 			sliderChanged()
 		}
 		override func accessibilityDecrement() {
 			let next = Double(value) - 10
-			if expands { expand(toInclude: next) }
 			value = max(minimumValue, Float(next))
 			sliderChanged()
 		}
@@ -372,9 +351,9 @@ struct ClipCompositingSheet: View {
 					let image = CGSize(width: source?.picture?.width ?? 1920, height: source?.picture?.height ?? 1080)
 					settings.setScale(next, imageSize: image, frame: frame, still: source?.isStillImage == true)
 				}), range: 0...400)
-				CompositingPercentSlider("Horizontal Offset", value: $settings.horizontal)
+				CompositingPercentSlider("Horizontal Offset", value: $settings.horizontal, range: -200...200)
 					.accessibilityHint("Adjusts horizontal position of the image.")
-				CompositingPercentSlider("Vertical Offset", value: $settings.vertical)
+				CompositingPercentSlider("Vertical Offset", value: $settings.vertical, range: -200...200)
 					.accessibilityHint("Adjusts vertical position of the image.")
 				Button("Preview") { preview = true }.accessibilityFocused($previewFocused)
 				Button("Reset Compositing") { settings = ClipCompositing() }
