@@ -265,8 +265,11 @@ struct CompositingPercentField: View {
 
 	var body: some View {
 		TextField("", value: boundedValue, format: .number.precision(.fractionLength(0...2)).grouping(.never))
-			.keyboardType(range.lowerBound < 0 ? .numbersAndPunctuation : .decimalPad)
+			.keyboardType(.numbersAndPunctuation)
+			.submitLabel(.done)
 			.focused($typing)
+			.onSubmit { typing = false }
+			.accessibilityAction(.default) { typing = true }
 			.accessibilityValue(value.formatted(.number.precision(.fractionLength(0...2))) + "%")
 			.accessibilityAdjustableAction { direction in
 				switch direction {
