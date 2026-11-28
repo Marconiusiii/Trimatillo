@@ -129,6 +129,7 @@ private struct ImageBoardPreview: View {
 }
 
 struct ImageAppearanceControls: View {
+	@State private var resetRevision = 0
 	@Binding var settings: ClipCompositing
 	let imageSize: CGSize
 	let frameSize: CGSize
@@ -142,9 +143,7 @@ struct ImageAppearanceControls: View {
 			})
 		}
 		ImageSizingPicker(settings: $settings)
-		Picker("Position", selection: $settings.position) {
-			ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-		}
+		EditorSelectionPicker("Position", selection: $settings.position)
 		CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: {
 			settings.setScale($0, imageSize: imageSize, frame: CGRect(origin: .zero, size: frameSize), still: true)
 		}), range: 0...400)
@@ -163,7 +162,14 @@ struct ImageAppearanceControls: View {
 		.accessibilityHint("Chooses how the image is composited")
 		Button("Reset Values") {
 			settings = ClipCompositing()
-			UIAccessibility.post(notification: .announcement, argument: "Values reset")
+			resetRevision += 1
+		}
+		.task(id: resetRevision) {
+			guard resetRevision > 0 else { return }
+			do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+			guard !Task.isCancelled else { return }
+			let message = NSAttributedString(string: "Values reset", attributes: [.accessibilitySpeechQueueAnnouncement: true])
+			UIAccessibility.post(notification: .announcement, argument: message)
 		}
 	}
 }

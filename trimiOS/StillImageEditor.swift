@@ -102,8 +102,6 @@ struct StillImageEditor: View {
 struct ImageSizingPicker: View {
 	@Binding var settings: ClipCompositing
 	var body: some View {
-		Picker("Sizing", selection: Binding(get: { settings.imageSizing ?? .fit }, set: { settings.imageSizing = $0 })) {
-			ForEach(ClipCompositing.ImageSizing.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-		}
+		EditorSelectionPicker("Sizing", selection: Binding(get: { settings.imageSizing ?? .fit }, set: { settings.imageSizing = $0 }))
 	}
 }

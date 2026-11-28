@@ -137,7 +137,7 @@ struct GeneratorEditorView: View {
 			}
 		}
 		DisclosureGroup("Layout") {
-			Picker("Text Position", selection: $definition.position) { ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+			EditorSelectionPicker("Text Position", selection: $definition.position)
 			GeneratorSlider("Safe Margin", value: $definition.margin, range: 0...25, unit: "%")
 			GeneratorSlider("Text Width", value: $definition.width, range: 10...100, unit: "%")
 		}
@@ -360,7 +360,7 @@ struct ClipCompositingSheet: View {
 				CompositingPercentSlider("Opacity", value: $settings.opacity, range: 0...100)
 				Picker("Blend Mode", selection: $settings.blend) { ForEach(ClipCompositing.Blend.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
 					.accessibilityHint("Chooses how the image is composited")
-				Picker("Position", selection: $settings.position) { ForEach(GeneratorDefinition.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+				EditorSelectionPicker("Position", selection: $settings.position)
 				CompositingPercentSlider("Scale", value: Binding(get: { settings.scale }, set: { next in
 					let source = project.sources.first { $0.id == clip.sourceID }
 					let picture = project.picture ?? source?.picture
