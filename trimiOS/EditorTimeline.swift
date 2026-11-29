@@ -19,6 +19,14 @@ nonisolated enum EditorTimeline: Identifiable, Equatable {
 		case .descriptions(let type): type.rawValue
 		}
 	}
+	var mediaType: ProjectMediaType {
+		switch self {
+		case .media(let track): track.kind == .video ? .video : .audio
+		case .captions: .caption
+		case .descriptions(.audio): .audioDescription
+		case .descriptions(.transcript): .description
+		}
+	}
 	var mediaTrack: TimelineTrack? {
 		if case .media(let track) = self { return track }
 		return nil

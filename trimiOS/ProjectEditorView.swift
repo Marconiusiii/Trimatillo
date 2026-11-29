@@ -148,8 +148,6 @@ struct ProjectEditorView: View {
 	@State private var placementFocus: String?
 	@State private var placementNeedsRebuild = false
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-	@FocusState private var renamingClip: Bool
-	@AccessibilityFocusState(for: .voiceOver) private var renameFocused: Bool
 	@AppStorage("timecodeFormat", store: EditorPreferences.shared) private var format = TimecodeFormat.milliseconds
 	@AppStorage("showAudioWaveforms", store: EditorPreferences.shared) private var showAudioWaveforms = false
 	@AccessibilityFocusState private var focus: String?
@@ -308,27 +306,8 @@ struct ProjectEditorView: View {
 				PhotoClipPickerView(media: libraryMedia, title: libraryMedia.title, useClips: reconnect == nil ? { confirmedPhotoItems = $0 } : nil) { confirmedPhoto = $0 }
 			}
 			.onChange(of: pickingFile) { _, presented in if !presented && !fileImportStarted { focus = trigger } }
-			.sheet(item: $renaming, onDismiss: { renamingClip = false; renameFocused = false; focus = trigger }) { source in
-				NavigationStack {
-					Form { TextField("", text: $clipName).focused($renamingClip).accessibilityFocused($renameFocused).editorFieldLabel("Media Name") }
-						.dismissKeyboardToolbar(while: renamingClip) { renamingClip = false }
-						.editorListMargins()
-						.scrollContentBackground(.hidden)
-						.background(EditorTheme.workspace)
-						.navigationTitle("Rename Media")
-						.navigationBarTitleDisplayMode(.inline)
-						.toolbar {
-							ToolbarItem(placement: .cancellationAction) {
-								Button("Cancel") { renaming = nil }
-							}
-							ToolbarItem(placement: .confirmationAction) {
-								Button("Save") { rename(source) }
-									.disabled(clipName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-							}
-						}
-				}
-				.editorAppearance()
-				.task { renamingClip = true; renameFocused = true }
+			.sheet(item: $renaming, onDismiss: { focus = trigger }) { source in
+				RenameMediaSheet(name: $clipName, cancel: { renaming = nil }, save: { rename(source) })
 			}
 			.sheet(item: voiceBinding(direct: false), onDismiss: finishVoice, content: voiceSheet)
 			.sheet(item: descriptionBinding(direct: false), onDismiss: finishDescription, content: descriptionSheet)
@@ -567,11 +546,11 @@ struct ProjectEditorView: View {
 					deleteAction(source, rowID: source.id.uuidString)
 				] + (source.generator == nil ? [EditorMenuAction("Reconnect from Files") { pick(source.id, files: true) }, EditorMenuAction("Reconnect from Photos") { pick(source.id, files: false) }] : [])
 				Menu { EditorMenuAction.buttons(actions) } label: {
-					Text(source.displayName)
+					Label(source.displayName, systemImage: source.mediaType.symbol)
 						.editorTouchRow(alignment: .leading)
 				}
 				.contextMenu { EditorMenuAction.buttons(actions) }
-				.editorMenuActions(source.displayName, actions)
+				.editorMenuActions(source.mediaType.label(for: source.displayName), actions)
 				.accessibilityFocused($focus, equals: source.id.uuidString)
 				.task(id: importFocus) {
 					guard importFocus == source.id, !loading else { return }
@@ -702,12 +681,12 @@ struct ProjectEditorView: View {
 			let actions = entryActions(row)
 			Menu { EditorMenuAction.buttons(actions) } label: {
 				VStack(alignment: .leading) {
-					Text(row.name)
+					Label(row.name, systemImage: editorTimeline.mediaType.symbol)
 					Text(time(row.start) + " to " + time(row.end)).font(.subheadline)
 				}.editorTouchRow(alignment: .leading)
 			}
 			.contextMenu { EditorMenuAction.buttons(actions) }
-			.editorMenuActions(row.name, actions)
+			.editorMenuActions(editorTimeline.mediaType.label(for: row.name), actions)
 			.accessibilityValue((selectedEntries.contains(row.id) ? "Selected, " : "") + time(row.start) + " to " + time(row.end))
 			.focused($keyboardClip, equals: row.id.uuidString)
 			.accessibilityFocused($focus, equals: row.id.uuidString)
@@ -1170,6 +1149,7 @@ struct ProjectEditorView: View {
 	private func clipButton(_ clip: ProjectPlacement, source: ProjectMediaSource, track: TimelineTrack, count: Int) -> some View {
 		let name = clip.displayName(for: source)
 		let linked = track.id != clip.trackID
+		let mediaType: ProjectMediaType = linked ? .audio : source.mediaType
 		let rowID = (linked ? "linked/" : "") + clip.id.uuidString
 		let actions = clipActions(clip, source: source, rowID: rowID, linked: linked)
 		return Menu {
@@ -1177,7 +1157,7 @@ struct ProjectEditorView: View {
 		} label: {
 			HStack {
 				if marked.contains(clip.id) { Image(systemName: "checkmark").accessibilityHidden(true) }
-				Text(name)
+				Label(name, systemImage: mediaType.symbol)
 			}
 			.padding(.horizontal, 6)
 			.frame(minHeight: 48)
@@ -1196,7 +1176,7 @@ struct ProjectEditorView: View {
 			guard let destination = project.tracks.first(where: { $0.id == clip.trackID }) else { return false }
 			return drop(items, on: destination, beside: clip.id, after: after)
 		})
-		.editorMenuActions(name, actions)
+		.editorMenuActions(mediaType.label(for: name), actions)
 	}
 
 	private func openShift(_ request: TimelineShiftRequest, trigger row: String) {
@@ -2895,4 +2875,42 @@ struct ProjectWaveformPlayhead: View {
 	@ObservedObject var playhead: ProjectPlayhead
 	let duration: CMTime
 	var body: some View { WaveformPlayhead(position: playhead.position, duration: duration) }
+}
+
+private struct RenameMediaSheet: View {
+	@Binding var name: String
+	let cancel: () -> Void
+	let save: () -> Void
+	@FocusState private var editingName: Bool
+
+	var body: some View {
+		NavigationStack {
+			Form {
+				TextField("", text: $name)
+					.focused($editingName)
+					.submitLabel(.done)
+					.onSubmit { editingName = false }
+					.editorFieldLabel("Media Name")
+					.task {
+						await Task.yield()
+						guard !Task.isCancelled else { return }
+						editingName = true
+					}
+			}
+			.dismissKeyboardToolbar(while: editingName) { editingName = false }
+			.editorListMargins()
+			.scrollContentBackground(.hidden)
+			.background(EditorTheme.workspace)
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
+				ToolbarItem(placement: .principal) { Text("Rename Media").font(.headline).accessibilityAddTraits(.isHeader) }
+				ToolbarItem(placement: .confirmationAction) {
+					Button("Save", action: save)
+						.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+				}
+			}
+		}
+		.editorAppearance()
+	}
 }

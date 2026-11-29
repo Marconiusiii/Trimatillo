@@ -282,7 +282,7 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Mark In or Mark Out to set a marker. Its actions let you go to it or clear it. Pressing the marker button at its marked position also clears it. Opening a project clears its previous In and Out markers."
 			]), HelpSection("Name project media", numbered: true, [
 				"Expand Project Media. Open the source item's menu or actions and choose Rename Media.",
-				"Media Name is ready to edit. Enter the name to use for the source and its timeline clips.",
+				"Media Name is ready to edit. Enter the name to use for the source and its timeline clips. Icons and spoken media types identify the content even after renaming it.",
 				"Append a second passage from the same source. A clip named Interview becomes Interview A on the timeline, and the new passage is Interview B. Each clip keeps its letter when moved."
 			]), HelpSection("Full Screen Preview", numbered: true, [
 				"Pause or step to the picture you want to inspect. With VoiceOver, focus Video frame to explore the image.",

@@ -20,6 +20,30 @@ nonisolated final class ProjectMediaAccess: @unchecked Sendable {
 	deinit { scoped?.stopAccessingSecurityScopedResource() }
 }
 
+nonisolated enum ProjectMediaType: String {
+	case video = "Video", image = "Image", audio = "Audio"
+	case text = "Generated Text", black = "Generated Black", color = "Generated Color"
+	case gradient = "Generated Gradient", silence = "Generated Silence"
+	case caption = "Caption", description = "Descriptive Transcript", audioDescription = "Audio Description"
+
+	var symbol: String {
+		switch self {
+		case .video: "film"
+		case .image: "photo"
+		case .audio: "waveform"
+		case .text: "textformat"
+		case .black, .color: "square.fill"
+		case .gradient: "rectangle.lefthalf.filled"
+		case .silence: "speaker.slash"
+		case .caption: "captions.bubble"
+		case .description: "doc.text"
+		case .audioDescription: "mic"
+		}
+	}
+
+	func label(for name: String) -> String { name + ", " + rawValue }
+}
+
 nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 	enum Reference: Codable, Equatable {
 		case file(Data)
@@ -39,6 +63,20 @@ nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 	var stillImage: Bool?
 	var imageCompositing: ClipCompositing?
 	var isStillImage: Bool { stillImage == true }
+	var mediaType: ProjectMediaType {
+		if isStillImage { return .image }
+		if let generator {
+			switch generator.kind {
+			case .text: return .text
+			case .black: return .black
+			case .color: return .color
+			case .gradient: return .gradient
+			case .silence: return .silence
+			}
+		}
+		return picture == nil ? .audio : .video
+	}
+
 	var availableDuration: CMTime { isStillImage ? ProjectTime(seconds: 86400).time : duration.time }
 
 	@MainActor static func file(_ url: URL) async throws -> Self {
