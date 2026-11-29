@@ -1562,9 +1562,8 @@ struct ProjectEditorView: View {
 		let start = mode == .append ? next.clips(on: destination).last?.end ?? .zero : playback.position
 		try next.place(next.sources[index], ranges: [CMTimeRange(start: .zero, duration: ProjectTime(seconds: seconds).time)],
 			at: start, on: destination, mode: mode, omitAudio: true)
-		try save(next, action: mode == .append ? "Append Image Clip" : "Add Image Clip")
-		activeTrack = destination.id
-		UIAccessibility.post(notification: .announcement, argument: (mode == .append ? "Appended to " : "Added to ") + destination.title)
+		try completePlacement(next, action: mode == .append ? "Append Image Clip" : "Add Image Clip",
+			mode: mode, destination: destination)
 	}
 
 	private func boardActions(_ board: ProjectBoard) -> BoardProjectActions {
@@ -1583,7 +1582,7 @@ struct ProjectEditorView: View {
 					offersAudio: kind == .video && board.source.hasAudio, directTouch: directTouch) { track, name, mode, omitAudio in
 					do {
 						try place(board, mode: mode, track: track, newName: name, omitAudio: omitAudio, announce: { message in
-							if directTouch { placed(message) } else { UIAccessibility.post(notification: .announcement, argument: message) }
+							if directTouch { placed(message) } else { Self.announcePlacement(message) }
 						})
 						board.session.choosingPlacement = false
 						return nil
@@ -1601,7 +1600,7 @@ struct ProjectEditorView: View {
 	}
 
 	private func place(_ editing: ProjectBoard, mode: PlacementMode, track: TimelineTrack, newName: String? = nil, omitAudio: Bool = false,
-		announce: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }) throws {
+		announce: (String) -> Void = Self.announcePlacement) throws {
 		let session = editing.session
 		session.releaseAudio()
 		var next = project
@@ -1628,13 +1627,27 @@ struct ProjectEditorView: View {
 		case .split: "Insert Clip"
 		}
 		let editedPlacement = updating && next.placements != project.placements
-		try save(next, action: action)
-		activeTrack = destination.id
+		try completePlacement(next, action: action, mode: mode, destination: destination, announce: announce)
 		if updating {
 			if editedPlacement { placementFocus = trigger }
 			board = nil
 		}
-		else { announce((mode == .append ? "Appended to " : "Added to ") + destination.title) }
+	}
+
+	private func completePlacement(_ next: EditingProject, action: String, mode: PlacementMode,
+		destination: TimelineTrack, announce: (String) -> Void = Self.announcePlacement) throws {
+		try save(next, action: action)
+		activeTrack = destination.id
+		guard mode != .update else { return }
+		announce((mode == .append ? "Appended to " : "Added to ") + destination.title)
+	}
+
+	nonisolated private static func announcePlacement(_ message: String) {
+		Task { @MainActor in
+			await Task.yield()
+			let speech = NSAttributedString(string: message, attributes: [.accessibilitySpeechQueueAnnouncement: true])
+			UIAccessibility.post(notification: .announcement, argument: speech)
+		}
 	}
 
 	private func commit(_ next: EditingProject, action: String) {
