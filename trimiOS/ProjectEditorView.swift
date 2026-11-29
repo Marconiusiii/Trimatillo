@@ -5,54 +5,6 @@ import Combine
 import OSLog
 import UniformTypeIdentifiers
 
-#if DEBUG
-@MainActor private final class PlacementAnnouncementTrace {
-	static let shared = PlacementAnnouncementTrace()
-	private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Trimatillo", category: "PlacementAnnouncement")
-	private var observer: AnyCancellable?
-	private var sequence = 0
-	private var posts: [(id: Int, text: String, time: TimeInterval)] = []
-
-	private init() {
-		observer = NotificationCenter.default.publisher(for: UIAccessibility.announcementDidFinishNotification)
-			.receive(on: DispatchQueue.main)
-			.sink { [weak self] note in
-				guard let self else { return }
-				let value = note.userInfo?[UIAccessibility.announcementStringValueUserInfoKey]
-				guard let text = (value as? String) ?? (value as? NSAttributedString)?.string else { return }
-				let matches = self.posts.filter { $0.text == text }
-				guard !matches.isEmpty else { return }
-				let success = (note.userInfo?[UIAccessibility.announcementWasSuccessfulUserInfoKey] as? NSNumber)?.boolValue
-				let ids = matches.map { String($0.id) }.joined(separator: ",")
-				self.event("completion matchingPosts=[\(ids)] successful=\(success.map(String.init) ?? "unknown")")
-				// UIKit supplies the announcement text, not an identifier. Do not assume
-				// which post completed when repeated appends have identical messages.
-				if matches.count == 1 { self.posts.removeAll { $0.id == matches[0].id } }
-			}
-	}
-
-	func begin(_ source: String) {
-		sequence += 1
-		event("activation source=\(source)")
-	}
-
-	func event(_ detail: String) {
-		let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
-		let focusType = focused.map { String(describing: type(of: $0)) } ?? "none"
-		let time = ProcessInfo.processInfo.systemUptime
-		logger.notice("PlacementTrace operation=\(self.sequence) uptime=\(time) \(detail, privacy: .public) voiceOver=\(UIAccessibility.isVoiceOverRunning) focusType=\(focusType, privacy: .public)")
-	}
-
-	func posted(_ message: String) {
-		let now = ProcessInfo.processInfo.systemUptime
-		posts.removeAll { now - $0.time > 60 }
-		if posts.count >= 20 { posts.removeFirst() }
-		posts.append((sequence, message, now))
-		event("posting high-priority announcement")
-	}
-}
-#endif
-
 private struct HistoryEntry {
 	let project: EditingProject
 	let action: String
@@ -1577,9 +1529,6 @@ struct ProjectEditorView: View {
 
 	private func placeImage(_ sourceID: UUID, seconds: Double, settings: ClipCompositing,
 		mode: PlacementMode, track: TimelineTrack, newName: String? = nil) throws {
-		#if DEBUG
-		if mode == .append { PlacementAnnouncementTrace.shared.begin("image") }
-		#endif
 		guard seconds.isFinite, (0.01...86400).contains(seconds), settings.isValid else {
 			throw ProjectFailure("Enter a duration from 0.01 to 86400 seconds and valid image settings.")
 		}
@@ -1633,13 +1582,7 @@ struct ProjectEditorView: View {
 	private func place(_ editing: ProjectBoard, mode: PlacementMode, track: TimelineTrack, newName: String? = nil, omitAudio: Bool = false,
 		announce: @MainActor (String) -> Void = { Self.announcePlacement($0) }) throws {
 		let session = editing.session
-		#if DEBUG
-		if mode == .append { PlacementAnnouncementTrace.shared.begin("video-or-audio") }
-		#endif
 		session.releaseAudio()
-		#if DEBUG
-		if mode == .append { PlacementAnnouncementTrace.shared.event("session audio released") }
-		#endif
 		var next = project
 		let destination = try newName.map { try next.createTrack($0, kind: track.kind) } ?? track
 		let updating = mode == .update
@@ -1673,14 +1616,8 @@ struct ProjectEditorView: View {
 
 	private func completePlacement(_ next: EditingProject, action: String, mode: PlacementMode,
 		destination: TimelineTrack, announce: @MainActor (String) -> Void = { Self.announcePlacement($0) }) throws {
-		#if DEBUG
-		if mode == .append { PlacementAnnouncementTrace.shared.event("saving placement") }
-		#endif
 		try save(next, action: action)
 		activeTrack = destination.id
-		#if DEBUG
-		if mode == .append { PlacementAnnouncementTrace.shared.event("placement saved and track selected") }
-		#endif
 		guard mode != .update else { return }
 		announce((mode == .append ? "Appended to " : "Added to ") + destination.title)
 	}
@@ -1689,13 +1626,7 @@ struct ProjectEditorView: View {
 		let speech = NSAttributedString(string: message, attributes: [
 			.accessibilitySpeechAnnouncementPriority: UIAccessibilityPriority.high
 		])
-		#if DEBUG
-		PlacementAnnouncementTrace.shared.posted(message)
-		#endif
 		UIAccessibility.post(notification: .announcement, argument: speech)
-		#if DEBUG
-		PlacementAnnouncementTrace.shared.event("announcement post returned")
-		#endif
 	}
 
 	private func commit(_ next: EditingProject, action: String) {
