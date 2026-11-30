@@ -100,7 +100,7 @@ struct ProjectEditorKeyboard<Content: View>: UIViewControllerRepresentable {
 						("\r", [], tool == .captioner ? "Edit Caption" : "Edit Description")]
 				}
 			} else {
-				bindings += [("g", [], "Add Generator"), ("x", [], "Quick Crossfade"), ("f", [], "Quick Fade"), ("t", .command, "Transitions"), ("c", [.command, .shift], "New Caption"), ("d", [.command, .shift], "New Description"), (UIKeyCommand.inputUpArrow, [.alternate, .command], "Previous Track"),
+				bindings += [("m", [], "Add Marker"), ("m", .alternate, "Add Chapter"), ("g", [], "Add Generator"), ("x", [], "Quick Crossfade"), ("f", [], "Quick Fade"), ("t", .command, "Transitions"), ("c", [.command, .shift], "New Caption"), ("d", [.command, .shift], "New Description"), (UIKeyCommand.inputUpArrow, [.alternate, .command], "Previous Track"),
 				(UIKeyCommand.inputDownArrow, [.alternate, .command], "Next Track"),
 				(UIKeyCommand.inputLeftArrow, [.command, .alternate], "Move Earlier"),
 				(UIKeyCommand.inputRightArrow, [.command, .alternate], "Move Later"),
@@ -120,6 +120,7 @@ struct ProjectEditorKeyboard<Content: View>: UIViewControllerRepresentable {
 				}
 				let item: String
 				switch timeline {
+				case .markers: item = "Marker"
 				case .captions: item = "Caption"
 				case .descriptions(.audio): item = "Audio Description"
 				case .descriptions(.transcript): item = "Written Description"

@@ -8,6 +8,7 @@ struct TimelineShiftRequest: Identifiable {
 	var transcripts: Set<UUID> = []
 	var descriptions: Set<UUID> = []
 	var captions: Set<UUID> = []
+	var markers: Set<UUID> = []
 }
 
 extension EditingProject {
@@ -41,6 +42,10 @@ extension EditingProject {
 			next.captions![i].start = try moved(next.captions![i].start)
 			next.captions![i].end = try moved(next.captions![i].end)
 		}
+		for i in next.markers?.indices ?? 0..<0 where request.markers.contains(next.markers![i].id) {
+			next.markers![i].time = try moved(next.markers![i].time)
+			guard next.markers![i].time.time <= next.duration else { throw ProjectFailure("This shift moves a marker past the project end. Enter a smaller amount.") }
+		}
 		func check(_ rows: [(UUID, CMTime, CMTime)], selected: Set<UUID>) throws {
 			let stationary = rows.filter { !selected.contains($0.0) }
 			guard !stationary.isEmpty else { return }
@@ -71,7 +76,8 @@ extension EditingProject {
 			clips: Set(placements.filter { !protected.contains($0.trackID) && $0.start.time >= time }.map(\.id)),
 			transcripts: Set((descriptiveTranscript ?? []).filter { $0.start.time >= time }.map(\.id)),
 			descriptions: Set((audioDescriptions ?? []).filter { $0.start.time >= time }.map(\.id)),
-			captions: Set((captions ?? []).filter { $0.start.time >= time }.map(\.id)))
+			captions: Set((captions ?? []).filter { $0.start.time >= time }.map(\.id)),
+			markers: Set((markers ?? []).filter { $0.time.time >= time }.map(\.id)))
 	}
 }
 

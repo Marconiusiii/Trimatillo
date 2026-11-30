@@ -3,7 +3,7 @@ import SwiftUI
 
 // A bounded amplitude overview of the edited audio, independent of playback.
 nonisolated enum AudioWaveformAnalyzer {
-	@concurrent static func samples(asset: AVAsset, count: Int = 2048) async throws -> [Float] {
+	@concurrent static func samples(asset: AVAsset, count: Int = 2048, mix: AVAudioMix? = nil, sampleRate: Double = 12000, clampPeaks: Bool = true) async throws -> [Float] {
 		let duration = try await asset.load(.duration).seconds
 		let available = try await asset.loadTracks(withMediaType: .audio)
 		let tracks: [AVAssetTrack]
@@ -18,12 +18,13 @@ nonisolated enum AudioWaveformAnalyzer {
 		let reader = try AVAssetReader(asset: asset)
 		let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
 			AVFormatIDKey: kAudioFormatLinearPCM,
-			AVSampleRateKey: 12000,
+			AVSampleRateKey: sampleRate,
 			AVNumberOfChannelsKey: 2,
 			AVLinearPCMIsFloatKey: true,
 			AVLinearPCMBitDepthKey: 32,
 			AVLinearPCMIsNonInterleaved: false
 		])
+		output.audioMix = mix
 		output.alwaysCopiesSampleData = false
 		guard reader.canAdd(output) else { throw CocoaError(.fileReadUnsupportedScheme) }
 		reader.add(output)
@@ -57,7 +58,7 @@ nonisolated enum AudioWaveformAnalyzer {
 				let bucket = min(count - 1, Int(fraction * Double(count)))
 				for channel in 0..<channels {
 					let value = abs(values[frame * channels + channel])
-					if value.isFinite { peaks[bucket] = max(peaks[bucket], min(value, 1)) }
+					if value.isFinite { peaks[bucket] = max(peaks[bucket], clampPeaks ? min(value, 1) : value) }
 				}
 			}
 		}

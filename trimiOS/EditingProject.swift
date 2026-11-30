@@ -59,6 +59,7 @@ nonisolated struct ProjectPlacement: Identifiable, Codable, Equatable {
 	var loudnessGain: Float?
 	var generatorOverride: GeneratorDefinition?
 	var compositing: ClipCompositing?
+	var audioMix: ClipAudioMix?
 	var trackID: String { additionalTrack ?? track.rawValue }
 	var start: ProjectTime
 	var ranges: [ProjectRange]
@@ -84,7 +85,7 @@ nonisolated struct ProjectPicture: Codable, Equatable {
 
 nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 	var id = UUID()
-	var version = 16
+	var version = 17
 	var name: String
 	var picture: ProjectPicture?
 	var matchesMedia: Bool?
@@ -114,6 +115,8 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 	var descriptiveTranscript: [TranscriptEntry]?
 	var audioDescriptions: [DescriptionTake]?
 	var descriptionDucking: DescriptionDucking?
+	var markers: [ProjectMarker]?
+	var nextMarkerIndex: Int?
 	var captions: [CaptionCue]?
 	var markIn: ProjectTime?
 	var markOut: ProjectTime?
@@ -142,7 +145,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 
 	func editPoints(for clips: [ProjectPlacement]) -> [CMTime] {
 		[.zero, duration] + [markIn?.time, markOut?.time].compactMap { $0 } +
-			clips.flatMap { [$0.start.time, $0.end] }
+			clips.flatMap { [$0.start.time, $0.end] } + (markers ?? []).map { $0.time.time }.filter { $0 >= .zero && $0 <= duration }
 	}
 
 	func navigationPoint(from position: CMTime, forward: Bool, on track: TimelineTrack, voiceOver: Bool = false) -> (time: CMTime, name: String) {
@@ -151,6 +154,8 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 		let boundaries = editPoints(for: clips)
 		let time = forward ? boundaries.filter { $0 > position }.min() ?? end :
 			boundaries.filter { $0 < position }.max() ?? .zero
+		let markerNames = (markers ?? []).filter { $0.time.time == time }.map(\.title)
+		if !markerNames.isEmpty { return (time, markerNames.joined(separator: ", ")) }
 		if time == .zero { return (time, "Start") }
 		if time == end { return (time, "End") }
 		if time == markIn?.time { return (time, "In") }
@@ -279,7 +284,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 	}
 
 	mutating func place(_ source: ProjectMediaSource, ranges: [CMTimeRange], at start: CMTime,
-		on track: TimelineTrack, mode: PlacementMode, replacing id: UUID? = nil, omitAudio: Bool = false) throws {
+		on track: TimelineTrack, mode: PlacementMode, replacing id: UUID? = nil, omitAudio: Bool = false, audioMix: ClipAudioMix? = nil) throws {
 		guard tracks.contains(track), track.kind == (source.picture == nil ? .audio : .video), start >= .zero,
 			!ranges.isEmpty, ranges.allSatisfy({ $0.isValid && $0.start >= .zero && $0.duration > .zero && $0.end <= source.availableDuration }) else {
 			throw ProjectFailure("Choose a compatible track and a valid clip range.")
@@ -297,6 +302,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 			additionalTrack: track.id == track.kind.rawValue ? nil : track.id, omitAudio: omitAudio,
 			loudnessGain: previous?.sourceID == source.id ? previous?.loudnessGain : nil,
 			generatorOverride: previous?.generatorOverride, compositing: previous?.compositing ?? source.imageCompositing,
+			audioMix: audioMix ?? previous.map { $0.audioMix ?? .neutral } ?? source.audioMix,
 			start: ProjectTime(start), ranges: ranges.map(ProjectRange.init))
 		if mode == .update || mode == .append {
 			let existing = clips(on: track)
@@ -471,7 +477,7 @@ nonisolated enum ProjectLibrary {
 	static func load(_ url: URL) throws -> EditingProject {
 		var project = try JSONDecoder().decode(EditingProject.self, from: data(at: manifest(url)))
 		if let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent), id != project.id { throw CocoaError(.fileReadCorruptFile) }
-		guard (1...16).contains(project.version) else { throw ProjectFailure("Update Trimatillo to open this project.") }
+		guard (1...17).contains(project.version) else { throw ProjectFailure("Update Trimatillo to open this project.") }
 		try validate(project)
 		try project.validateTransitions()
 		if project.version < 3 { project.restoreAudioPartners() }
@@ -516,10 +522,17 @@ nonisolated enum ProjectLibrary {
 			(1...16384).contains(picture.width) && (1...16384).contains(picture.height)
 				&& validTime(picture.frame) && picture.frame.value > 0
 		}
+		var markerIDs = Set<UUID>()
+		for marker in project.markers ?? [] {
+			guard markerIDs.insert(marker.id).inserted, validTime(marker.time), marker.index > 0, marker.index < Int.max - 1,
+				!marker.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw corrupt }
+		}
+		if let next = project.nextMarkerIndex, next < 1 || next >= Int.max - 1 { throw corrupt }
 		if let picture = project.picture, !validPicture(picture) { throw corrupt }
 		if let target = project.targetSeconds, !target.isFinite || target <= 0 { throw corrupt }
 		var sources = [UUID: ProjectMediaSource]()
 		for source in project.sources {
+			if let mix = source.audioMix, mix != mix.normalized { throw corrupt }
 			if case .recording(let owner, _) = source.reference, owner != project.id { throw corrupt }
 			if source.isStillImage {
 				guard source.picture != nil, !source.hasAudio, source.duration.seconds <= 86400, source.generator == nil, source.imageCompositing?.isValid ?? true else { throw corrupt }
@@ -556,6 +569,7 @@ nonisolated enum ProjectLibrary {
 		}
 		var ids = Set<UUID>()
 		for clip in project.placements {
+			if let mix = clip.audioMix, mix != mix.normalized { throw corrupt }
 			guard ids.insert(clip.id).inserted, let source = sources[clip.sourceID],
 				tracks[clip.trackID] == clip.track, clip.track == (source.picture == nil ? .audio : .video),
 				(0...1001).contains(clip.loudnessGain ?? 1), validTime(clip.start), !clip.ranges.isEmpty else { throw corrupt }
@@ -682,72 +696,4 @@ nonisolated enum ProjectLibrary {
 			throw error
 		}
 	}
-}
-
-nonisolated enum TrackChannelRouting: String, Codable, CaseIterable, Identifiable, Sendable {
-	case both, left, right, swap
-	var id: Self { self }
-	var title: String {
-		switch self {
-		case .both: "Both Channels"
-		case .left: "Left Channel Only"
-		case .right: "Right Channel Only"
-		case .swap: "Swap Left and Right"
-		}
-	}
-}
-
-nonisolated struct TrackStereoMix: Codable, Hashable, Sendable {
-	var pan: Double = 0
-	var balance: Double = 0
-	var width: Double = 1
-	var routing: TrackChannelRouting = .both
-	static let neutral = Self()
-
-	var normalized: Self {
-		var value = self
-		value.pan = Self.bounded(pan, -1...1, fallback: 0)
-		value.balance = Self.bounded(balance, -1...1, fallback: 0)
-		value.width = Self.bounded(width, 0...2, fallback: 1)
-		return value
-	}
-
-	static func bounded(_ value: Double, _ range: ClosedRange<Double>, fallback: Double) -> Double {
-		value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : fallback
-	}
-
-	func matrix(gain: Double) -> StereoMixMatrix {
-		let value = normalized
-		func transform(_ left: Double, _ right: Double) -> (Double, Double) {
-			var l = left, r = right
-			switch value.routing {
-			case .both: break
-			case .left: r = l
-			case .right: l = r
-			case .swap: swap(&l, &r)
-			}
-			let mid = (l + r) / 2, side = (l - r) / 2 * value.width
-			l = mid + side
-			r = mid - side
-			// Move stereo material toward either side while preserving both input channels.
-			let angle = (value.pan + 1) * Double.pi / 4
-			if value.pan < 0 {
-				l = (l - r * value.pan) / (1 - value.pan) * sqrt(2) * cos(angle)
-				r *= sqrt(2) * sin(angle)
-			} else if value.pan > 0 {
-				r = (r + l * value.pan) / (1 + value.pan) * sqrt(2) * sin(angle)
-				l *= sqrt(2) * cos(angle)
-			}
-			l *= 1 - max(value.balance, 0)
-			r *= 1 + min(value.balance, 0)
-			return (l * gain, r * gain)
-		}
-		let a = transform(1, 0), b = transform(0, 1)
-		return StereoMixMatrix(ll: a.0, lr: b.0, rl: a.1, rr: b.1)
-	}
-}
-
-nonisolated struct StereoMixMatrix: Equatable, Sendable {
-	var ll: Double = 1, lr: Double = 0, rl: Double = 0, rr: Double = 1
-	static let silent = Self(ll: 0, lr: 0, rl: 0, rr: 0)
 }

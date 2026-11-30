@@ -100,6 +100,8 @@ struct CuttingBoardView: View {
 	var closeDirectTouchEditor: (() -> Void)?
 	@State private var showingDirectTouchEditor = false
 	@State private var showingCompositing = false
+	@State private var showingClipMixer = false
+	@State private var showingWaveformExport = false
 	@AccessibilityFocusState(for: .voiceOver) private var launcherFocused: Bool
 	@AccessibilityFocusState(for: .voiceOver) private var surfaceFocused: Bool
 	@State private var preview: PreviewPlayback?
@@ -265,6 +267,8 @@ struct CuttingBoardView: View {
 				Menu { EditorMenuAction.buttons(actions) } label: { Text("Edit Actions") }
 					.editorMenuActions("Edit Actions", actions)
 					.sheet(isPresented: $showingCompositing, onDismiss: { editActionsFocused = true }) { projectActions?.compositingSheet?() }
+					.sheet(isPresented: $showingClipMixer, onDismiss: { editActionsFocused = true }) { ClipMixerSheet(session: session) }
+					.sheet(isPresented: $showingWaveformExport, onDismiss: { editActionsFocused = true }) { WaveformExportSheet(session: session) }
 					.accessibilityFocused($editActionsFocused)
 					.sheet(item: sheetBinding(forMenu: true), onDismiss: {
 						#if DEBUG
@@ -360,6 +364,10 @@ struct CuttingBoardView: View {
 
 	private func editCommands(fromMenu: Bool) -> [EditorMenuAction] {
 		var actions: [EditorMenuAction] = []
+		if !session.hasVideo, session.hasAudio {
+			actions.append(EditorMenuAction("Mixer") { showingClipMixer = true })
+			actions.append(EditorMenuAction("Export Waveform Image") { session.releaseAudio(); showingWaveformExport = true })
+		}
 		if projectActions?.compositingSheet != nil { actions.append(EditorMenuAction(projectActions?.compositingTitle ?? "Compositing") { session.releaseAudio(); showingCompositing = true }) }
 		if session.canRedo { actions.append(EditorMenuAction("Redo") { session.redo() }) }
 		actions.append(EditorMenuAction("Mark In Here") { session.mark(true) })
@@ -790,7 +798,7 @@ private struct ClipExportView: View {
 				dismiss()
 			} catch {
 				guard !Task.isCancelled else { return }
-				if let error = error as? MediaExportFailure, case .spatialPreservation = error, !allowStereo {
+				if let error = error as? MediaExportFailure, (error == .spatialPreservation || error == .spatialProcessing), !allowStereo {
 					pendingDestination = destination
 					self.destination = nil
 					stereoConfirmation = true

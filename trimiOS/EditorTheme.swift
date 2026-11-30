@@ -285,3 +285,27 @@ struct EditorCommandRow<Content: View>: View {
 		layout { content() }
 	}
 }
+
+struct LoadingStatusView: View {
+	let title: LocalizedStringKey
+	let cancel: (() -> Void)?
+
+	init(_ title: LocalizedStringKey, cancel: (() -> Void)? = nil) {
+		self.title = title
+		self.cancel = cancel
+	}
+
+	var body: some View {
+		VStack(spacing: 0) {
+			ProgressView(title)
+				.editorTouchRow()
+			if let cancel {
+				Button("Cancel", role: .cancel, action: cancel)
+					.buttonStyle(EditorButtonStyle())
+					.fixedSize(horizontal: false, vertical: true)
+			}
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(EditorTheme.workspace)
+	}
+}

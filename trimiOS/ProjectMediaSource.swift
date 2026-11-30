@@ -24,6 +24,7 @@ nonisolated enum ProjectMediaType: String {
 	case video = "Video", image = "Image", audio = "Audio"
 	case text = "Generated Text", black = "Generated Black", color = "Generated Color"
 	case gradient = "Generated Gradient", silence = "Generated Silence"
+	case marker = "Marker", chapter = "Chapter"
 	case caption = "Caption", description = "Descriptive Transcript", audioDescription = "Audio Description"
 
 	var symbol: String {
@@ -35,6 +36,8 @@ nonisolated enum ProjectMediaType: String {
 		case .black, .color: "square.fill"
 		case .gradient: "rectangle.lefthalf.filled"
 		case .silence: "speaker.slash"
+		case .marker: "flag"
+		case .chapter: "bookmark"
 		case .caption: "captions.bubble"
 		case .description: "doc.text"
 		case .audioDescription: "mic"
@@ -62,6 +65,7 @@ nonisolated struct ProjectMediaSource: Codable, Equatable, Identifiable {
 	let hasAudio: Bool
 	var stillImage: Bool?
 	var imageCompositing: ClipCompositing?
+	var audioMix: ClipAudioMix?
 	var isStillImage: Bool { stillImage == true }
 	var mediaType: ProjectMediaType {
 		if isStillImage { return .image }

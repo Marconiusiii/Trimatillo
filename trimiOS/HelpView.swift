@@ -79,7 +79,7 @@ private enum HelpTopic: String, CaseIterable {
 	var introduction: String {
 		switch self {
 		case .generators: "Create text, backgrounds, and silence, then arrange visual layers over your video."
-		case .mixer: "Adjust the volume and stereo position of each track while listening to the project."
+		case .mixer: "Adjust volume and stereo position for project tracks and individual audio clips."
 		case .voicer: "Record a voice-over take and place it at a chosen time in your project."
 		case .describer: "Describe what happens in a passage with a timed transcript, a spoken recording, or both."
 		case .captioner: "Write timed text for dialogue, music, and sounds as you play through your project."
@@ -153,7 +153,13 @@ private enum HelpTopic: String, CaseIterable {
 				"For transparent titles, enable Transparent Background in Edit Generator. Background colors and text panels remain editable there. Project export includes the generated clips and their compositing settings."
 			])]
 		case .mixer:
-			[HelpSection("Mix voice and project audio", numbered: true, [
+			[HelpSection("Mix an audio clip", numbered: true, [
+				"Open an audio file on its own, or open an audio clip from Project Media or a project timeline. In the Audio Cutting Board, choose Edit Actions, then Mixer.",
+				"Use Play or Magic Tap to listen while adjusting Volume, Pan, Balance, Stereo Width, Channel Routing, or Master Volume. Mute silences the clip. Reset Mix restores the defaults.",
+				"Pan moves the sound left or right. Balance lowers one side of a stereo recording. Stereo Width narrows the sound toward mono or widens its separation. Channel Routing uses both channels, copies either channel to both sides, or swaps left and right.",
+				"For a timeline clip, choose Save Changes in the Cutting Board to keep its mix. Append and Add at Playhead also include the current mix. Each clip keeps its own settings; the track mixer adjusts their combined output.",
+				"For a standalone clip, export the edited audio to include its mix. Undo and Redo in the Cutting Board restore mixer changes."
+			]), HelpSection("Mix voice and project audio", numbered: true, [
 				"Press Command-Shift-M or open Mixer. Set In and Out around a passage with voice and background sound. Turn on Loop and press Play to repeat it.",
 				"Press Command-Option-Up Arrow or Command-Option-Down Arrow to switch tracks, or choose a track in Timeline Chooser.",
 				"Turn on Mute to silence the selected track in the project and its export. Turn on Solo to listen to the selected track alone, or solo several tracks to hear them together. Leaving Mixer clears Solo.",
@@ -222,6 +228,7 @@ private enum HelpTopic: String, CaseIterable {
 				"X applies Cross Dissolve on a video track or Cross Fade on an audio track at the edit point.",
 				"F opens Quick Fade at the playhead on the selected track.",
 				"Command-T opens Transitions at the playhead on the selected video or audio track.",
+				"In Editor, M adds a marker and Option-M adds a chapter at the playhead.",
 				"From Editor, Command-Shift-C opens New Caption using the In and Out markers. Command-Shift-D opens New Description, and Command-Shift-V opens Record Voice Over.",
 				"On the project timeline, Space or K plays or pauses, including when a clip is focused. K also stops rewind or fast forward. J rewinds and L plays forward. Left and Right Arrow step one frame, or ten with Shift. T reads the playhead. Home and End jump to the project boundaries.",
 				"I and O mark In and Out at the current playhead without stopping playback. Hold Option to clear a marker. Semicolon and Apostrophe move to the previous and next boundary or marker. Command-Left and Command-Right do the same.",
@@ -280,6 +287,12 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Step Back or Step Forward to move one project frame. In the Actions rotor, choose the 10-frame action or the previous or next edit point. Double-tap to use that action again while the button stays focused.",
 				"Previous Edit Point and Next Edit Point move between clip boundaries on the selected track, project markers, Start, and End. VoiceOver identifies the clip at a boundary and reads the position. Where two clips meet, it names the clip that begins there.",
 				"Choose Mark In or Mark Out to set a marker. Its actions let you go to it or clear it. Pressing the marker button at its marked position also clears it. Opening a project clears its previous In and Out markers."
+			]), HelpSection("Markers and chapters", numbered: true, [
+				"Move the playhead to the position you want to mark. Open Markers and choose Add Marker or Add Chapter. With a keyboard, press M for a marker or Option-M for a chapter.",
+				"Choose Markers in Timeline Chooser. Each entry shows its name, type, and time. Use its menu or VoiceOver actions to go to it, edit its name or type, move it to a time, shift it, or delete it.",
+				"Use Select Marker to choose several entries, then Shift Markers or Delete Markers to act on the selection. Undo and Redo restore marker changes.",
+				"To export chapters, add at least three Chapter entries. Start the first at 00:00 and leave at least 10 seconds for each chapter, including the last chapter before the project ends.",
+				"Choose Export YouTube Chapters in Project Actions. Enter a filename and export the text file through the share sheet. Copy its timestamps and titles into your YouTube video description."
 			]), HelpSection("Name project media", numbered: true, [
 				"Expand Project Media. Open the source item's menu or actions and choose Rename Media.",
 				"Media Name is ready to edit. Enter the name to use for the source and its timeline clips. Icons and spoken media types identify the content even after renaming it.",
@@ -428,11 +441,12 @@ private enum HelpTopic: String, CaseIterable {
 				"Swipe down in a project Cutting Board to append the marked portion to the timeline.",
 				"Swipe up in a project Cutting Board to choose Append to Track, Add to New Track, Overwrite at Playhead, or Insert and Split at Playhead."
 			]), HelpSection("Project Editor: one finger", [
-				"Double-tap at a caption or description boundary to open that entry for editing."
+				"Double-tap at a marker, caption, or description boundary to open that entry for editing."
 			]), HelpSection("Project Editor: two fingers", [
 				"Swipe up to select the previous project timeline and load its edit points.",
 				"Swipe down to select the next project timeline and load its edit points."
 			]), HelpSection("Project Editor: four fingers", [
+				"Swipe left to open Markers, then choose Add Marker or Add Chapter at the playhead.",
 				"Swipe right to open Add Generator for the selected track. Choose the generator and where to add it.",
 				"Swipe down at an edit point to apply Cross Dissolve on a video track or Cross Fade on an audio track. The first duration is one second. Later uses follow the duration last saved for that transition.",
 				"Swipe up to open Quick Fade at the playhead on the selected track. Set Fade In and Fade Out and their durations, then preview the result.",
@@ -480,7 +494,12 @@ private enum HelpTopic: String, CaseIterable {
 				"Command-T opens Transitions."
 			])]
 		case .save:
-			[Self.projectExport, HelpSection("Export from the Cutting Board", [
+			[HelpSection("Export a waveform image", numbered: true, [
+				"Open an audio clip in the Audio Cutting Board. To export a passage, mark In and Out around it. With neither point set, the export uses the entire edited clip.",
+				"Choose Edit Actions, then Export Waveform Image. Enter a filename and choose SVG for editable vector artwork or PNG for a raster image.",
+				"Choose 60 sample positions for more detail or 50 for wider spacing. Fit to Page expands the loudest peak to the available height. Use Audio Levels keeps the height proportional to the audio level, including the clip's mixer settings.",
+				"Choose Export to share or save the image. Both formats use an 11 by 8.5 inch landscape page with a half-inch margin and space below the waveform for a braille label. PNG exports at 300 dots per inch. SVG contains named sample lines that can be edited individually."
+			]), Self.projectExport, HelpSection("Export from the Cutting Board", [
 				"Save Changes to Original updates the selected Photos video or replaces a writable MOV, MP4, or M4A original in Files.",
 				"Save as New Clip creates a separate clip. For video, choose Export to Photo Library or Export to Files. For audio, use the Files picker.",
 				"In Files, choose a folder and filename for the edited clip.",

@@ -13,11 +13,13 @@ private struct HistoryEntry {
 private enum ProjectSheet: Identifiable {
 	case settings
 	case help
+	case chapters
 	case appSettings
 	case export(ProjectExport)
 	var id: String {
 		switch self {
 		case .settings: "settings"
+		case .chapters: "chapters"
 		case .help: "help"
 		case .appSettings: "appSettings"
 		case .export: "export"
@@ -83,6 +85,11 @@ struct ProjectEditorView: View {
 	@Binding var revision: Int
 	let preparedRevision: Int?
 	let saves: ProjectSaveQueue
+	@State private var markerEntry: ProjectMarker?
+	@State private var movingMarker: ProjectMarker?
+	@State private var markerMenu = false
+	@State private var markerMenuTime = CMTime.zero
+	@State private var markerTrigger = "markers"
 	@State private var tool = ProjectTool.editor
 	@State private var mixerTrack = TimelineTrack.primaryAudio.id
 	@State private var soloTracks: Set<String> = []
@@ -204,7 +211,7 @@ struct ProjectEditorView: View {
 	}
 
 	private var workspacePage: some View {
-		ProjectEditorKeyboard(playback: playback, enabled: clipsBoard == nil && shifting == nil && generatorRequest == nil && deletingSource == nil && voiceInsertion == nil && movingToTime == nil && trackForMove == nil && confirmPacking == nil && descriptionEntry == nil && captionEntry == nil && !directTouch && projectSheet == nil && renaming == nil && fullScreenPreview == nil && board == nil && imageBoard == nil && imageSetupSource == nil && effects == nil && transitionRequest == nil && !jumping && error == nil && !loading && !pickingPhoto && !pickingFile,
+		ProjectEditorKeyboard(playback: playback, enabled: markerEntry == nil && movingMarker == nil && clipsBoard == nil && shifting == nil && generatorRequest == nil && deletingSource == nil && voiceInsertion == nil && movingToTime == nil && trackForMove == nil && confirmPacking == nil && descriptionEntry == nil && captionEntry == nil && !directTouch && projectSheet == nil && renaming == nil && fullScreenPreview == nil && board == nil && imageBoard == nil && imageSetupSource == nil && effects == nil && transitionRequest == nil && !jumping && error == nil && !loading && !pickingPhoto && !pickingFile,
 			tool: tool, timeline: editorTimeline, undoShake: {
 				guard !undo.isEmpty else { return false }
 				history(back: true)
@@ -256,12 +263,22 @@ struct ProjectEditorView: View {
 						}
 					}
 					.editorAppearance()
+				case .chapters:
+					ChapterExportSheet(project: project)
 				case .help:
 					HelpView()
 				case .appSettings:
 					SettingsView(support: support, openProjectIDs: openProjectIDs)
 				case .export(let timeline):
 					ProjectExportView(timeline: timeline, didSave: prepareExportConfirmation)
+				}
+			}
+			.sheet(item: markerBinding(direct: false), onDismiss: finishMarker, content: markerSheet)
+			.sheet(item: $movingMarker, onDismiss: { focus = markerTrigger }) { marker in
+				ProjectJumpSheet(format: format, frame: project.frame, moving: true, initial: time(marker.time.time)) { position in
+					var moved = marker
+					moved.time = ProjectTime(position)
+					try saveMarker(moved, action: "Move Marker")
 				}
 			}
 			.sheet(item: transitionBinding(direct: false), onDismiss: finishTransition, content: transitionSheet)
@@ -494,6 +511,7 @@ struct ProjectEditorView: View {
 				projectSheet = .export(timeline)
 			})
 		}
+		actions.append(EditorMenuAction("Export YouTube Chapters") { playback.releaseAudio(); projectSheet = .chapters })
 		actions.append(EditorMenuAction("Help") { playback.releaseAudio(); projectSheet = .help })
 		actions.append(EditorMenuAction("Trimatillo Settings") { playback.releaseAudio(); projectSheet = .appSettings })
 		return actions
@@ -561,6 +579,10 @@ struct ProjectEditorView: View {
 				}
 			}
 		} label: { Text("Project Media").editorTouchRow(alignment: .leading).accessibilityAddTraits(.isHeader) }
+		let markerActions = [EditorMenuAction("Add Marker") { addProjectMarker(.marker) }, EditorMenuAction("Add Chapter") { addProjectMarker(.chapter) }]
+		Menu { EditorMenuAction.buttons(markerActions) } label: { Text("Markers").editorTouchRow(alignment: .leading) }
+		.editorMenuActions("Markers", markerActions)
+		.accessibilityFocused($focus, equals: "markers")
 		TimelineChooser(selection: Binding(get: { pendingEditorTrack ?? activeTrack }, set: selectEditorTrack), options: project.editorTimelines, title: \.title)
 			.id("editor-timeline-chooser")
 			.transaction { $0.animation = nil }
@@ -629,6 +651,7 @@ struct ProjectEditorView: View {
 	}
 	private func entryShift(_ ids: Set<UUID>, title: String) -> TimelineShiftRequest {
 		switch editorTimeline {
+		case .markers: TimelineShiftRequest(title: title, markers: ids)
 		case .captions: TimelineShiftRequest(title: title, captions: ids)
 		case .descriptions(.audio): TimelineShiftRequest(title: title, descriptions: ids)
 		case .descriptions(.transcript): TimelineShiftRequest(title: title, transcripts: ids)
@@ -637,6 +660,10 @@ struct ProjectEditorView: View {
 	}
 	private func editEntry(_ row: DescriptionRow) {
 		switch editorTimeline {
+		case .markers:
+			playback.releaseAudio()
+			markerTrigger = row.id.uuidString
+			markerEntry = project.markers?.first { $0.id == row.id }
 		case .captions:
 			if let cue = project.captions?.first(where: { $0.id == row.id }) { openCaption(cue) }
 		case .descriptions(let type): descriptionTimeline = type; openDescription(row.id)
@@ -647,6 +674,9 @@ struct ProjectEditorView: View {
 		var next = project
 		let action: String
 		switch editorTimeline {
+		case .markers:
+			next.markers?.removeAll { ids.contains($0.id) }
+			action = ids.count == 1 ? "Delete Marker" : "Delete Markers"
 		case .captions:
 			next.captions?.removeAll { ids.contains($0.id) }
 			action = ids.count == 1 ? "Delete Caption" : "Delete Captions"
@@ -662,6 +692,18 @@ struct ProjectEditorView: View {
 	}
 	private func entryActions(_ row: DescriptionRow) -> [EditorMenuAction] {
 		let ids = entrySelection(row.id)
+		if editorTimeline == .markers {
+			return [EditorMenuAction("Go to Marker") { playback.seek(row.start) },
+				EditorMenuAction("Edit Marker") { editEntry(row) },
+				EditorMenuAction("Move to Time") {
+					playback.releaseAudio()
+					markerTrigger = row.id.uuidString
+					movingMarker = project.markers?.first { $0.id == row.id }
+				},
+				EditorMenuAction(selectedEntries.contains(row.id) ? "Deselect Marker" : "Select Marker") { selectEntry(row.id) },
+				EditorMenuAction(ids.count == 1 ? "Shift Marker" : "Shift Markers") { openShift(entryShift(ids, title: ids.count == 1 ? "Shift Marker" : "Shift Markers"), trigger: row.id.uuidString) },
+				EditorMenuAction(ids.count == 1 ? "Delete Marker" : "Delete Markers") { deleteEntries(ids) }]
+		}
 		let shiftTitle = ids.count == 1 ? "Shift Clip" : "Shift Clips"
 		let editTitle = editorTimeline == .captions ? "Edit Caption" : "Edit " + editorTimeline.title
 		let deleteTitle = editorTimeline == .captions ? (ids.count == 1 ? "Delete Caption" : "Delete Captions") : (ids.count == 1 ? "Delete Description" : "Delete Descriptions")
@@ -679,15 +721,17 @@ struct ProjectEditorView: View {
 		if rows.isEmpty { Text("No entries").editorTouchRow(alignment: .leading) }
 		ForEach(rows) { row in
 			let actions = entryActions(row)
+			let mediaType: ProjectMediaType = editorTimeline == .markers && project.markers?.first(where: { $0.id == row.id })?.kind == .chapter ? .chapter : editorTimeline.mediaType
+			let position = editorTimeline == .markers ? time(row.start) : time(row.start) + " to " + time(row.end)
 			Menu { EditorMenuAction.buttons(actions) } label: {
 				VStack(alignment: .leading) {
-					Label(row.name, systemImage: editorTimeline.mediaType.symbol)
-					Text(time(row.start) + " to " + time(row.end)).font(.subheadline)
+					Label(row.name, systemImage: mediaType.symbol)
+					Text(position).font(.subheadline)
 				}.editorTouchRow(alignment: .leading)
 			}
 			.contextMenu { EditorMenuAction.buttons(actions) }
-			.editorMenuActions(editorTimeline.mediaType.label(for: row.name), actions)
-			.accessibilityValue((selectedEntries.contains(row.id) ? "Selected, " : "") + time(row.start) + " to " + time(row.end))
+			.editorMenuActions(mediaType.label(for: row.name), actions)
+			.accessibilityValue((selectedEntries.contains(row.id) ? "Selected, " : "") + position)
 			.focused($keyboardClip, equals: row.id.uuidString)
 			.accessibilityFocused($focus, equals: row.id.uuidString)
 		}
@@ -922,6 +966,12 @@ struct ProjectEditorView: View {
 		.background(EditorTheme.workspace)
 		.editorAppearance()
 		.accessibilityAction(.magicTap) { playback.toggle() }
+		.sheet(item: markerBinding(direct: true), onDismiss: finishMarker, content: markerSheet)
+		.confirmationDialog("Markers", isPresented: $markerMenu, titleVisibility: .visible) {
+			Button("Add Marker") { addProjectMarker(.marker, at: markerMenuTime) }
+			Button("Add Chapter") { addProjectMarker(.chapter, at: markerMenuTime) }
+			Button("Cancel", role: .cancel) {}
+		}
 		.sheet(item: transitionBinding(direct: true), onDismiss: finishTransition, content: transitionSheet)
 		.sheet(item: generatorBinding(direct: true), onDismiss: finishGenerator, content: generatorSheet)
 		.sheet(item: voiceBinding(direct: true), onDismiss: finishVoice, content: voiceSheet)
@@ -936,6 +986,7 @@ struct ProjectEditorView: View {
 		let forward = direction == .right
 		let down = direction == .down
 		switch (fingers, direction) {
+		case (4, .left) where tool == .editor: markerMenuTime = playback.position; markerMenu = true
 		case (4, .right) where tool == .editor: openGenerator()
 		case (4, .down) where tool == .editor: quickCross()
 		case (4, .up) where tool == .editor: openTransition(quick: true)
@@ -1493,6 +1544,7 @@ struct ProjectEditorView: View {
 					let settings = placement?.compositing ?? source.imageCompositing ?? ClipCompositing()
 					session.setImagePreview(settings.applyStill(image, rect: CGRect(origin: .zero, size: size)), size: size, frame: project.frame, sourceImage: image)
 				}
+				if !session.hasVideo { session.loadClipMix(placement.map { $0.audioMix ?? .neutral } ?? source.audioMix ?? .neutral) }
 				try await session.waitForOpeningPlayback()
 				try Task.checkCancellation()
 				board = ProjectBoard(source: source, placement: placement, session: session)
@@ -1599,12 +1651,15 @@ struct ProjectEditorView: View {
 		var source = next.sources.first { $0.id == editing.source.id } ?? editing.source
 		if source.isStillImage, !updating, let clip = next.placements.first(where: { $0.id == editing.placement?.id }) { source.imageCompositing = clip.compositing ?? source.imageCompositing }
 		try next.place(source, ranges: ranges, at: start, on: destination, mode: mode,
-			replacing: updating ? editing.placement?.id : nil, omitAudio: updating ? editing.placement?.omitAudio == true : omitAudio)
+			replacing: updating ? editing.placement?.id : nil, omitAudio: updating ? editing.placement?.omitAudio == true : omitAudio, audioMix: session.hasVideo ? nil : session.clipMix)
 		let action: String = switch mode {
 		case .append: "Append"
 		case .update: "Save Clip Changes"
 		case .overwrite: "Overwrite"
 		case .split: "Insert Clip"
+		}
+		if !session.hasVideo {
+			if editing.placement == nil, let index = next.sources.firstIndex(where: { $0.id == source.id }) { next.sources[index].audioMix = session.clipMix }
 		}
 		let editedPlacement = updating && next.placements != project.placements
 		try completePlacement(next, action: action, mode: mode, destination: destination, announce: announce)
@@ -1640,7 +1695,7 @@ struct ProjectEditorView: View {
 		if let point = next.markOut, point.time > next.duration { next.markOut = nil }
 		next.cleanTransitions()
 		try next.validateTransitions()
-		next.version = 16
+		next.version = 17
 		try saves.enqueue(next, replacing: project)
 		undo.append(HistoryEntry(project: project, action: action))
 		redo.removeAll()
@@ -1797,6 +1852,41 @@ struct ProjectEditorView: View {
 		}
 	}
 
+	private func addProjectMarker(_ kind: ProjectMarkerKind, at position: CMTime? = nil) {
+		let position = position ?? playback.position
+		guard playback.ready, position >= .zero, position <= project.duration else { return }
+		var next = project
+		let index = max(next.nextMarkerIndex ?? 1, (next.markers ?? []).map(\.index).max().map { $0 + 1 } ?? 1)
+		let marker = ProjectMarker(index: index, time: ProjectTime(position), title: kind.rawValue + " \(index)", kind: kind)
+		next.markers = (next.markers ?? []) + [marker]
+		next.nextMarkerIndex = index + 1
+		do {
+			try save(next, action: "Add " + kind.rawValue)
+			Self.announcePlacement(marker.title + " added")
+		} catch { self.error = error.localizedDescription }
+	}
+
+	private func markerBinding(direct: Bool) -> Binding<ProjectMarker?> {
+		Binding(get: { directTouch == direct ? markerEntry : nil }, set: { if directTouch == direct { markerEntry = $0 } })
+	}
+
+	private func markerSheet(_ marker: ProjectMarker) -> some View {
+		ProjectMarkerSheet(marker: marker) { try saveMarker($0, action: "Edit Marker") }
+	}
+
+	private func saveMarker(_ marker: ProjectMarker, action: String) throws {
+		guard marker.time.time.isNumeric, marker.time.time >= .zero, marker.time.time <= project.duration else { throw ProjectFailure("Enter a marker position within the project.") }
+		var next = project
+		guard let index = next.markers?.firstIndex(where: { $0.id == marker.id }) else { throw ProjectFailure("Reopen the marker from the Markers timeline.") }
+		next.markers![index] = marker
+		try save(next, action: action)
+	}
+
+	private func finishMarker() {
+		if directTouch { returnMessage = directTouchReturnMessage(after: nil) }
+		else { focus = markerTrigger }
+	}
+
 	private func captionBinding(direct: Bool) -> Binding<CaptionEntry?> {
 		Binding(get: { directTouch == direct ? captionEntry : nil }, set: {
 			if directTouch == direct { captionEntry = $0 }
@@ -1851,6 +1941,7 @@ struct ProjectEditorView: View {
 	private func projectKey(_ key: String, flags: UIKeyModifierFlags) {
 		// Transport and markers must not wait for clip sorting or focus resolution.
 		switch key {
+		case "m" where tool == .editor && (flags.isEmpty || flags == .alternate): addProjectMarker(flags == .alternate ? .chapter : .marker); return
 		case "g" where flags.isEmpty && tool == .editor: openGenerator(); return
 		case "x" where flags.isEmpty && tool == .editor:
 			trigger = selectedTrack.id

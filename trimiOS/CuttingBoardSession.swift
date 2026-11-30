@@ -184,6 +184,7 @@ final class CuttingBoardSession: ObservableObject {
 		var position: CMTime = .zero
 		var markIn: CMTime?
 		var markOut: CMTime?
+		var mix = ClipAudioMix.neutral
 	}
 
 	let player = AVPlayer()
@@ -200,7 +201,7 @@ final class CuttingBoardSession: ObservableObject {
 	private let originalFile: URL?
 	private let photoIdentifier: String?
 	private var originalModification: Date?
-	private let tracks: [(AVAssetTrack, CMTimeRange)]
+	private var tracks: [(AVAssetTrack, CMTimeRange)]
 	private let transform: CGAffineTransform
 	private let originalDuration: CMTime
 	private let sourceFrames: [CMTime]
@@ -220,13 +221,17 @@ final class CuttingBoardSession: ObservableObject {
 	private let node = AVAudioPlayerNode()
 	private let audioFormat = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
 	private let audioSession = EditorPlaybackAudioSession()
+	private var clipMedia = StereoMedia()
+	private var sourceAudioPreview: AVComposition?
+	private var mixProcessors: [TrackMixProcessor] = []
+	private var mixGestureStart: Snapshot?
 	private var holdingBoundaryAudio = false
 	private var seekGeneration = 0
 	private var startingForward = false
 	let playhead = CuttingBoardPlayhead()
 	private(set) var state: Snapshot {
 		willSet {
-			if state.timeline != newValue.timeline || state.markIn != newValue.markIn || state.markOut != newValue.markOut {
+			if state.timeline != newValue.timeline || state.markIn != newValue.markIn || state.markOut != newValue.markOut || state.mix != newValue.mix {
 				objectWillChange.send()
 			}
 		}
@@ -250,7 +255,8 @@ final class CuttingBoardSession: ObservableObject {
 	var duration: CMTime { state.timeline.duration }
 	var canUndo: Bool { historyIndex > 0 }
 	var canRedo: Bool { historyIndex < history.count }
-	var hasTimelineEdits: Bool { state.timeline != (openingTimeline ?? ClipEditTimeline(sourceDuration: originalDuration)) }
+	var hasTimelineEdits: Bool { state.timeline != (openingTimeline ?? ClipEditTimeline(sourceDuration: originalDuration)) || state.mix != openingMix }
+	private var openingMix = ClipAudioMix.neutral
 	var currentJoin: ClipEditTimeline.EditPoint? {
 		state.timeline.editPoints.first { CMTimeCompare($0.time, position) == 0 }
 	}
@@ -345,6 +351,19 @@ final class CuttingBoardSession: ObservableObject {
 			photoIdentifier: photoIdentifier, modification: modification, scopedURL: scopedURL, duration: duration,
 			tracks: tracks, transform: transform, displaySize: displaySize, frames: frames, hasVideo: video != nil, hasAudio: audio != nil)
 		session.mediaQuality = try await MediaQuality.inspect(asset)
+		if video == nil, let audio {
+			let available = try await audio.load(.timeRange)
+			let (prepared, range) = try await session.clipMedia.source(asset, track: audio, range: available)
+			if prepared !== audio {
+				let composition = AVMutableComposition()
+				guard let output = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw CocoaError(.featureUnsupported) }
+				try output.insertTimeRange(range, of: prepared, at: available.start)
+				if composition.duration < duration { composition.insertEmptyTimeRange(CMTimeRange(start: composition.duration, end: duration)) }
+				session.tracks = [(output, CMTimeRange(start: .zero, duration: duration))]
+			}
+			session.sourceAudioPreview = try Self.composition(for: ClipEditTimeline(sourceDuration: duration), tracks: session.tracks, transform: transform)
+			try session.apply(session.state, action: nil)
+		}
 		return session
 	}
 
@@ -393,6 +412,13 @@ final class CuttingBoardSession: ObservableObject {
 		if let endObservation { NotificationCenter.default.removeObserver(endObservation) }
 		let item = AVPlayerItem(asset: asset)
 		item.videoComposition = imageVideoComposition(asset)
+		if !hasVideo, let composition = asset as? AVComposition {
+			do {
+				let prepared = try state.mix.audioMix(tracks: composition.tracks(withMediaType: .audio), media: clipMedia)
+				item.audioMix = prepared.0
+				mixProcessors = prepared.1
+			} catch { message = error.localizedDescription }
+		}
 		player.replaceCurrentItem(with: item)
 		endObservation = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
 			object: item, queue: .main) { [weak self] _ in
@@ -627,7 +653,7 @@ final class CuttingBoardSession: ObservableObject {
 		do {
 			var timeline = state.timeline
 			try timeline.delete(editedRange: range)
-			try apply(Snapshot(timeline: timeline, position: range.start), action: action)
+			try apply(Snapshot(timeline: timeline, position: range.start, mix: state.mix), action: action)
 			return true
 		} catch {
 			message = error.localizedDescription
@@ -648,7 +674,7 @@ final class CuttingBoardSession: ObservableObject {
 		guard inTime != point.inTime || outTime != point.outTime else { return }
 		let timeline = try state.timeline.adjustingEditPoint(point.index, inTime: inTime, outTime: outTime)
 		let position = timeline.editPoints[point.index].time
-		try apply(Snapshot(timeline: timeline, position: position), action: "Adjust " + point.name)
+		try apply(Snapshot(timeline: timeline, position: position, mix: state.mix), action: "Adjust " + point.name)
 	}
 
 	func prepareBoundaryAudio() {
@@ -681,8 +707,37 @@ final class CuttingBoardSession: ObservableObject {
 		let end = preceding ? time : min(originalDuration, time + length)
 		previewTask = Task { [weak self] in
 			guard let self else { return }
-			await preview(at: start, length: (end - start).seconds, asset: source)
+			await preview(at: start, length: (end - start).seconds, asset: sourceAudioPreview ?? source)
 		}
+	}
+
+	var clipMix: ClipAudioMix { state.mix }
+	func setClipMix(_ value: ClipAudioMix, action: String, commit: Bool) {
+		if mixGestureStart == nil { mixGestureStart = state }
+		state.mix = value.normalized
+		updateClipMix()
+		if commit, let before = mixGestureStart {
+			mixGestureStart = nil
+			if before.mix != state.mix { record(action, before: before, after: state) }
+		}
+	}
+	func loadClipMix(_ mix: ClipAudioMix) {
+		state.mix = mix.normalized
+		openingMix = state.mix
+		updateClipMix()
+	}
+	private func updateClipMix() {
+		for processor in mixProcessors { processor.update(state.mix.matrix, smoothing: nil, inputGain: 1) }
+	}
+	func independentClipMix(asset: AVAsset? = nil) throws -> AVAudioMix? {
+		guard !hasVideo, let composition = (asset ?? editAsset) as? AVComposition else { return nil }
+		return try state.mix.audioMix(tracks: composition.tracks(withMediaType: .audio), media: clipMedia).0
+	}
+	func waveformExportAsset() throws -> (AVAsset, AVAudioMix?) {
+		if state.markIn != nil || state.markOut != nil { guard selection != nil else { throw ClipEditError.invalidSelection } }
+		let timeline = ClipEditTimeline(sourceRanges: state.timeline.sourceRanges(in: selection))
+		let asset = try Self.composition(for: timeline, tracks: tracks, transform: transform)
+		return (asset, try independentClipMix(asset: asset))
 	}
 
 	private func record(_ action: String, before: Snapshot, after: Snapshot) {
@@ -695,6 +750,7 @@ final class CuttingBoardSession: ObservableObject {
 		if state.timeline == snapshot.timeline {
 			stop()
 			state = snapshot
+			updateClipMix()
 			seek(snapshot.position)
 		} else {
 			try apply(snapshot, action: nil)
@@ -803,7 +859,7 @@ final class CuttingBoardSession: ObservableObject {
 			cuts.reduce(time) { $0 - max(.zero, min(time, $1.end) - $1.start) }
 		}
 		return Snapshot(timeline: ClipEditTimeline(sourceRanges: ranges), position: mapped(position),
-			markIn: state.markIn.map(mapped), markOut: state.markOut.map(mapped))
+			markIn: state.markIn.map(mapped), markOut: state.markOut.map(mapped), mix: state.mix)
 	}
 
 	private func preparedSilenceEdit(_ pauses: [SilencePause]) async throws -> (Snapshot, AVMutableComposition) {
@@ -819,11 +875,16 @@ final class CuttingBoardSession: ObservableObject {
 	}
 
 	func silencePreview(_ pauses: [SilencePause]?, context: CMTimeRange? = nil) async throws -> AVPlayerItem {
+		let asset: AVMutableComposition
 		if let context {
 			let timeline = ClipEditTimeline(sourceRanges: state.timeline.sourceRanges(in: context))
-			return AVPlayerItem(asset: try await Self.prepareComposition(for: timeline, tracks: tracks, transform: transform))
+			asset = try await Self.prepareComposition(for: timeline, tracks: tracks, transform: transform)
+		} else {
+			asset = try await preparedSilenceEdit(pauses ?? []).1
 		}
-		return AVPlayerItem(asset: try await preparedSilenceEdit(pauses ?? []).1)
+		let item = AVPlayerItem(asset: asset)
+		item.audioMix = try independentClipMix(asset: asset)
+		return item
 	}
 
 	func applySilenceCuts(_ pauses: [SilencePause]) async throws {
@@ -866,7 +927,7 @@ final class CuttingBoardSession: ObservableObject {
 	}
 
 	private func playReverse(from start: CMTime, speed: Double) async throws {
-		try await ReverseAudioPlayback.run(from: start, speed: speed, asset: editAsset, mix: nil,
+		try await ReverseAudioPlayback.run(from: start, speed: speed, asset: editAsset, mix: try independentClipMix(),
 			hasAudio: hasAudio, engine: engine, node: node, format: audioFormat) { next in
 			guard next != self.position else { return }
 			self.state.position = next
@@ -904,7 +965,7 @@ final class CuttingBoardSession: ObservableObject {
 
 	private func preview(at time: CMTime, length: Double = 0.2, asset: AVAsset? = nil) async {
 		do {
-			let samples = try await FrameAudioSamples.read(asset: asset ?? editAsset, mix: nil, at: time, length: length)
+			let samples = try await FrameAudioSamples.read(asset: asset ?? editAsset, mix: try independentClipMix(asset: asset), at: time, length: length)
 			try Task.checkCancellation()
 			guard !samples.isEmpty else { return }
 			try await activateAudio()
@@ -1283,6 +1344,7 @@ extension CuttingBoardSession {
 
 	func exportClip(type requested: AVFileType? = nil, allowStereo: Bool = false) async throws -> ExportFile {
 		let preserveAudio = mediaQuality.needsAudioChoice && !allowStereo
+		if preserveAudio && state.mix != .neutral { throw MediaExportFailure.spatialProcessing }
 		if preserveAudio && !mediaQuality.spatialAudio { throw MediaExportFailure.spatialPreservation }
 		let exportAsset: AVAsset
 		let exportRange: CMTimeRange
@@ -1321,6 +1383,7 @@ extension CuttingBoardSession {
 			exporter.audioMix = mix
 		}
 		let name = (title as NSString).deletingPathExtension + " Edited"
+		if !preserveAudio, !hasVideo { exporter.audioMix = try independentClipMix(asset: exportAsset) }
 		let output = try ExportFile(name: name, suffix: type == .mp4 ? "mp4" : type == .mov ? "mov" : "m4a")
 		try await exporter.export(to: output.url, as: type)
 		try await MediaExportSupport.validate(output.url, hdr: mediaQuality.hdr, preserveAudioFrom: preserveAudio ? source : nil)

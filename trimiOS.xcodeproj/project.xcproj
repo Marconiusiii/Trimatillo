@@ -27,7 +27,10 @@
         }, {
           "target": "TrimatoShare",
           "inclusions": [
+			"AudioMixProcessing.swift",
 			"AudioWaveformView.swift",
+			"ClipAudioMix.swift",
+			"ClipAudioTools.swift",
             "ClipEditTimeline.swift",
             "ClipSilenceTrimming.swift",
             "CuttingBoardKeyboard.swift",
@@ -37,7 +40,9 @@
             "EditorTheme.swift",
             "MediaExportSupport.swift",
 			"SpatialClipExport.swift",
+			"TrackAudioEffects.swift",
             "TrimSilencesView.swift",
+			"WaveformImageExporter.swift",
           ],
         },
       ],
