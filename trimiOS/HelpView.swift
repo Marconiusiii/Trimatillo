@@ -154,7 +154,7 @@ private enum HelpTopic: String, CaseIterable {
 			])]
 		case .mixer:
 			[HelpSection("Mix an audio clip", numbered: true, [
-				"Open an audio file on its own, or choose Open Audio Cutting Board from an audio timeline clip. This includes the sound linked to a video clip. Choose Edit Actions, then Mixer. Saving keeps linked audio and video timing together.",
+				"Open an audio file on its own, or choose Open Audio Cutting Board from an audio timeline clip. This includes the sound linked to a video clip. Choose Mixer below the playback controls. Saving keeps linked audio and video timing together.",
 				"Use Play or Magic Tap to listen while adjusting Volume, Pan, Balance, Stereo Width, Channel Routing, or Master Volume. Mute silences the clip. Reset Mix restores the defaults.",
 				"Pan moves the sound left or right. Balance lowers one side of a stereo recording. Stereo Width narrows the sound toward mono or widens its separation. Channel Routing uses both channels, copies either channel to both sides, or swaps left and right.",
 				"For a timeline clip, choose Save Changes in the Cutting Board to keep its mix. Append and Add at Playhead also include the current mix. Each clip keeps its own settings; the track mixer adjusts their combined output.",

@@ -111,6 +111,7 @@ struct CuttingBoardView: View {
 	@AccessibilityFocusState private var placementFocused: Bool
 	@AccessibilityFocusState private var jumpFocused: Bool
 	@AccessibilityFocusState private var editActionsFocused: Bool
+	@AccessibilityFocusState private var mixerFocused: Bool
 	@State private var sheetFromMenu = false
 	@State private var returnMessage: String?
 	@State private var placementConfirmation: String?
@@ -235,6 +236,14 @@ struct CuttingBoardView: View {
 
 	private var controls: some View {
 		VStack(spacing: 0) {
+			if !session.hasVideo, session.hasAudio {
+				Button { showingClipMixer = true } label: {
+					Text("Mixer").font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+				}
+				.buttonStyle(EditorButtonStyle())
+				.accessibilityFocused($mixerFocused)
+				.sheet(isPresented: $showingClipMixer, onDismiss: { mixerFocused = true }) { ClipMixerSheet(session: session) }
+			}
 			Button {
 				sheetFromMenu = false
 				session.stop()
@@ -267,7 +276,6 @@ struct CuttingBoardView: View {
 				Menu { EditorMenuAction.buttons(actions) } label: { Text("Edit Actions") }
 					.editorMenuActions("Edit Actions", actions)
 					.sheet(isPresented: $showingCompositing, onDismiss: { editActionsFocused = true }) { projectActions?.compositingSheet?() }
-					.sheet(isPresented: $showingClipMixer, onDismiss: { editActionsFocused = true }) { ClipMixerSheet(session: session) }
 					.sheet(isPresented: $showingWaveformExport, onDismiss: { editActionsFocused = true }) { WaveformExportSheet(session: session) }
 					.accessibilityFocused($editActionsFocused)
 					.sheet(item: sheetBinding(forMenu: true), onDismiss: {
@@ -365,7 +373,6 @@ struct CuttingBoardView: View {
 	private func editCommands(fromMenu: Bool) -> [EditorMenuAction] {
 		var actions: [EditorMenuAction] = []
 		if !session.hasVideo, session.hasAudio {
-			actions.append(EditorMenuAction("Mixer") { showingClipMixer = true })
 			actions.append(EditorMenuAction("Export Waveform Image") { session.releaseAudio(); showingWaveformExport = true })
 		}
 		if projectActions?.compositingSheet != nil { actions.append(EditorMenuAction(projectActions?.compositingTitle ?? "Compositing") { session.releaseAudio(); showingCompositing = true }) }
