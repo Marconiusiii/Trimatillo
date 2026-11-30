@@ -285,7 +285,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 
 	mutating func place(_ source: ProjectMediaSource, ranges: [CMTimeRange], at start: CMTime,
 		on track: TimelineTrack, mode: PlacementMode, replacing id: UUID? = nil, omitAudio: Bool = false, audioMix: ClipAudioMix? = nil) throws {
-		guard tracks.contains(track), track.kind == (source.picture == nil ? .audio : .video), start >= .zero,
+		guard tracks.contains(track), (track.kind == .audio ? source.hasAudio : source.picture != nil), start >= .zero,
 			!ranges.isEmpty, ranges.allSatisfy({ $0.isValid && $0.start >= .zero && $0.duration > .zero && $0.end <= source.availableDuration }) else {
 			throw ProjectFailure("Choose a compatible track and a valid clip range.")
 		}
@@ -324,7 +324,7 @@ nonisolated struct EditingProject: Identifiable, Codable, Equatable {
 		placements.append(clip)
 		if source.hasAudio && !omitAudio { ensureAudioPartner(for: track) }
 		assignPlacementLabels()
-		if picture == nil { picture = source.picture }
+		if picture == nil, track.kind == .video { picture = source.picture }
 	}
 
 	private mutating func makeRoom(for clip: ProjectPlacement, mode: PlacementMode) {
@@ -571,7 +571,7 @@ nonisolated enum ProjectLibrary {
 		for clip in project.placements {
 			if let mix = clip.audioMix, mix != mix.normalized { throw corrupt }
 			guard ids.insert(clip.id).inserted, let source = sources[clip.sourceID],
-				tracks[clip.trackID] == clip.track, clip.track == (source.picture == nil ? .audio : .video),
+				tracks[clip.trackID] == clip.track, (clip.track == .audio ? source.hasAudio : source.picture != nil),
 				(0...1001).contains(clip.loudnessGain ?? 1), validTime(clip.start), !clip.ranges.isEmpty else { throw corrupt }
 			if let settings = clip.compositing, !settings.isValid || clip.track != .video { throw corrupt }
 			if let generator = clip.generatorOverride {

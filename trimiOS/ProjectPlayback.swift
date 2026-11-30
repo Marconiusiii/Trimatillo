@@ -753,6 +753,7 @@ private struct ScrubAudioWindow {
 		var quality = MediaQuality()
 		var layers: [(CMTimeRange, AVMutableVideoCompositionLayerInstruction)] = []
 		var transitionLayers: [TransitionVideoLayer] = []
+		let videoSourceIDs = Set(project.placements.filter { $0.track == .video }.map(\.sourceID))
 		let generatedVideoIDs = Set(project.sources.filter { ($0.generator != nil || $0.isStillImage) && $0.picture != nil }.map(\.id))
 		let usesTransitions = project.transitions?.isEmpty == false || project.placements.contains { $0.compositing != nil || generatedVideoIDs.contains($0.sourceID) }
 		let preparedMedia = StereoMedia()
@@ -774,12 +775,14 @@ private struct ScrubAudioWindow {
 					else {
 						access = try await source.open()
 						sources[source.id] = access
-						quality.include(try await MediaQuality.inspect(access.asset))
+						var sourceQuality = try await MediaQuality.inspect(access.asset)
+						if !videoSourceIDs.contains(source.id) { sourceQuality.hdr = false }
+						quality.include(sourceQuality)
 						if let image = access.stillImage, MediaQuality.imageNeedsHDR(image) { quality.hdr = true }
 					}
 					guard try await access.asset.load(.duration) >= (clip.ranges.map { $0.range.end }.max() ?? .zero) else { throw CocoaError(.fileReadCorruptFile) }
 					for type in [AVMediaType.video, .audio] {
-						if type == .video && audition?.kind == .audio { continue }
+						if type == .video && (clip.track == .audio || audition?.kind == .audio) { continue }
 						if type == .audio && clip.omitAudio == true { continue }
 						let selected = type == .audio ? try await MediaQuality.playbackAudioTrack(access.asset) : try await access.asset.loadTracks(withMediaType: type).first
 						guard let input = selected else {

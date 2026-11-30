@@ -133,6 +133,14 @@ struct ProjectEditorKeyboard<Content: View>: UIViewControllerRepresentable {
 					return (input, flags, title)
 				}
 			}
+			if tool == .editor, let track = timeline.mediaTrack {
+				bindings = bindings.map { input, flags, title in
+					if input == "\r" || (input == "c" && flags.isEmpty) {
+						return (input, flags, track.kind == .audio ? "Open Audio Cutting Board" : "Open Video Cutting Board")
+					}
+					return (input, flags, title)
+				}
+			}
 			bindings.append(("m", [.command, .shift], "Open Mixer"))
 			bindings.append(("v", [.command, .shift], "Record Voice Over"))
 			let commands = EditorKeyMap.commands(bindings, action: #selector(trimatilloProjectCommand(_:)))

@@ -559,7 +559,7 @@ struct ProjectEditorView: View {
 			sourcePicker("Import Media", source: nil)
 			ForEach(project.sources) { source in
 				let actions = (source.generator == nil ? [] : [EditorMenuAction("Edit Generator") { openGenerator(source: source, rowID: source.id.uuidString) }]) + [
-					EditorMenuAction("Open Cutting Board") { openBoard(source, placement: nil) },
+					EditorMenuAction(source.isStillImage ? "Open Image Cutting Board" : source.picture == nil ? "Open Audio Cutting Board" : "Open Video Cutting Board") { openBoard(source, placement: nil) },
 					EditorMenuAction("Rename Media") { beginRename(source) },
 					deleteAction(source, rowID: source.id.uuidString)
 				] + (source.generator == nil ? [EditorMenuAction("Reconnect from Files") { pick(source.id, files: true) }, EditorMenuAction("Reconnect from Photos") { pick(source.id, files: false) }] : [])
@@ -1200,7 +1200,7 @@ struct ProjectEditorView: View {
 	private func clipButton(_ clip: ProjectPlacement, source: ProjectMediaSource, track: TimelineTrack, count: Int) -> some View {
 		let name = clip.displayName(for: source)
 		let linked = track.id != clip.trackID
-		let mediaType: ProjectMediaType = linked ? .audio : source.mediaType
+		let mediaType: ProjectMediaType = track.kind == .audio ? .audio : source.mediaType
 		let rowID = (linked ? "linked/" : "") + clip.id.uuidString
 		let actions = clipActions(clip, source: source, rowID: rowID, linked: linked)
 		return Menu {
@@ -1343,21 +1343,9 @@ struct ProjectEditorView: View {
 		let shiftTitle = selection.count == 1 ? "Shift Clip" : "Shift Clips"
 		let track = linked ? project.audioPartner(for: clip.trackID) : project.tracks.first { $0.id == clip.trackID }
 		var actions = [
-			EditorMenuAction(shiftTitle) { openShift(TimelineShiftRequest(title: shiftTitle, clips: selection), trigger: rowID) },
-			EditorMenuAction("Transitions") { trigger = rowID; openTransition(quick: false, track: track, clip: clip) },
-			EditorMenuAction("Quick Fade") { trigger = rowID; openTransition(quick: true, track: track, clip: clip) },
-			EditorMenuAction(linked || clip.track == .audio ? "Cross Fade" : "Cross Dissolve") { trigger = rowID; quickCross(track: track, clip: clip) },
-			EditorMenuAction(selection.count > 1 ? "Open Clips Cutting Board" : "Open Cutting Board") { openSelectedBoard(clip, source: source, track: track, rowID: rowID) },
-			EditorMenuAction("Move to Playhead") {
-				playback.pause()
-				trigger = rowID
-				do { try moveClip(clip, to: playback.position, exact: false) } catch { self.error = error.localizedDescription }
-			},
-			EditorMenuAction("Move to Time") { playback.pause(); trigger = rowID; movingToTime = clip },
-			EditorMenuAction("Move to New Track") { playback.pause(); trigger = rowID; newTrackName = ""; trackForMove = clip },
+			EditorMenuAction(selection.count > 1 ? "Open Clips Cutting Board" : track?.kind == .audio ? "Open Audio Cutting Board" : "Open Video Cutting Board") { openSelectedBoard(clip, source: source, track: track, rowID: rowID) },
 			EditorMenuAction(marked.contains(clip.id) ? "Deselect Clip" : "Select Clip") { toggleMark(clip.id) }
 		]
-		if source.generator != nil { actions.append(EditorMenuAction("Edit Generator") { openGenerator(source: source, clip: clip, rowID: rowID) }) }
 		if dragging.isEmpty {
 			actions.append(EditorMenuAction("Start Drag") { startDrag(clip) })
 		} else {
@@ -1369,6 +1357,21 @@ struct ProjectEditorView: View {
 			}
 			actions.append(EditorMenuAction("Cancel Drag") { dragging.removeAll() })
 		}
+		actions += [
+			EditorMenuAction("Move to Playhead") {
+				playback.pause()
+				trigger = rowID
+				do { try moveClip(clip, to: playback.position, exact: false) } catch { self.error = error.localizedDescription }
+			},
+			EditorMenuAction("Move to Time") { playback.pause(); trigger = rowID; movingToTime = clip },
+			EditorMenuAction("Move to New Track") { playback.pause(); trigger = rowID; newTrackName = ""; trackForMove = clip },
+			EditorMenuAction(shiftTitle) { openShift(TimelineShiftRequest(title: shiftTitle, clips: selection), trigger: rowID) },
+			EditorMenuAction("Transitions") { trigger = rowID; openTransition(quick: false, track: track, clip: clip) },
+			EditorMenuAction("Quick Fade") { trigger = rowID; openTransition(quick: true, track: track, clip: clip) },
+			EditorMenuAction(linked || clip.track == .audio ? "Cross Fade" : "Cross Dissolve") { trigger = rowID; quickCross(track: track, clip: clip) }
+		]
+		if source.generator != nil, track?.kind == .video || source.picture == nil { actions.append(EditorMenuAction("Edit Generator") { openGenerator(source: source, clip: clip, rowID: rowID) }) }
+
 		actions.append(EditorMenuAction("Go to Start") { playback.seek(clip.start.time) })
 		actions.append(EditorMenuAction("Go to End") { playback.seek(clip.end) })
 		actions.append(EditorMenuAction(selection.count > 1 ? "Remove Clips from Track" : linked ? "Remove Linked Clip Pair" : "Remove from Track") {
@@ -1503,7 +1506,7 @@ struct ProjectEditorView: View {
 
 	private func openSelectedBoard(_ clip: ProjectPlacement, source: ProjectMediaSource, track: TimelineTrack?, rowID: String?) {
 		let ids: Set<UUID> = marked.contains(clip.id) ? marked : [clip.id]
-		guard ids.count > 1 else { openBoard(source, placement: clip, rowID: rowID); return }
+		guard ids.count > 1 else { openBoard(source, placement: clip, rowID: rowID, track: track); return }
 		guard let track else { error = "Select clips on the same track."; return }
 		let request = ClipsBoardRequest(project: project, track: track, ids: ids)
 		do {
@@ -1514,7 +1517,7 @@ struct ProjectEditorView: View {
 		} catch { self.error = error.localizedDescription }
 	}
 
-	private func openBoard(_ source: ProjectMediaSource, placement: ProjectPlacement?, rowID: String? = nil) {
+	private func openBoard(_ source: ProjectMediaSource, placement: ProjectPlacement?, rowID: String? = nil, track: TimelineTrack? = nil) {
 		playback.releaseAudio()
 		trigger = rowID ?? (placement?.id ?? source.id).uuidString
 		if source.isStillImage, placement == nil, project.picture == nil {
@@ -1538,7 +1541,7 @@ struct ProjectEditorView: View {
 				if let definition = placement?.generatorOverride { effective.reference = .generated(definition) }
 				let access = try await effective.open()
 				try Task.checkCancellation()
-				let session = try await CuttingBoardSession.openReferenced(asset: access.asset, title: placement?.displayName(for: source) ?? source.displayName, access: access, ranges: placement?.ranges.map(\.range) ?? (source.isStillImage ? [CMTimeRange(start: .zero, duration: source.duration.time)] : nil), generatedFrame: source.isStillImage ? project.frame : source.generator == nil ? nil : source.picture?.frame.time)
+				let session = try await CuttingBoardSession.openReferenced(asset: access.asset, title: placement?.displayName(for: source) ?? source.displayName, access: access, ranges: placement?.ranges.map(\.range) ?? (source.isStillImage ? [CMTimeRange(start: .zero, duration: source.duration.time)] : nil), audioOnly: track?.kind == .audio || placement?.track == .audio, generatedFrame: source.isStillImage ? project.frame : source.generator == nil ? nil : source.picture?.frame.time)
 				if let image = access.stillImage, let picture = project.picture ?? source.picture {
 					let size = CGSize(width: picture.width, height: picture.height)
 					let settings = placement?.compositing ?? source.imageCompositing ?? ClipCompositing()
@@ -1547,7 +1550,7 @@ struct ProjectEditorView: View {
 				if !session.hasVideo { session.loadClipMix(placement.map { $0.audioMix ?? .neutral } ?? source.audioMix ?? .neutral) }
 				try await session.waitForOpeningPlayback()
 				try Task.checkCancellation()
-				board = ProjectBoard(source: source, placement: placement, session: session)
+				board = ProjectBoard(source: source, placement: placement, session: session, track: track)
 			} catch { if !Task.isCancelled { self.error = "Could not open " + source.displayName + ". Reconnect the clip in Project Media." } }
 		}
 	}
@@ -1599,9 +1602,9 @@ struct ProjectEditorView: View {
 	}
 
 	private func boardActions(_ board: ProjectBoard) -> BoardProjectActions {
-		let kind: ProjectTrack = board.source.picture == nil ? .audio : .video
+		let kind: ProjectTrack = board.session.hasVideo ? .video : .audio
 		func destination() -> TimelineTrack {
-			project.tracks.first { $0.id == (board.placement?.trackID ?? activeTrack) && $0.kind == kind }
+			project.tracks.first { $0.id == (board.track?.id ?? board.placement?.trackID ?? activeTrack) && $0.kind == kind }
 				?? (kind == .video ? .primaryVideo : .primaryAudio)
 		}
 		func quick(_ mode: PlacementMode) {
@@ -1636,8 +1639,11 @@ struct ProjectEditorView: View {
 		let session = editing.session
 		session.releaseAudio()
 		var next = project
-		let destination = try newName.map { try next.createTrack($0, kind: track.kind) } ?? track
 		let updating = mode == .update
+		let destination: TimelineTrack
+		if updating, let clip = editing.placement, let linkedTrack = next.tracks.first(where: { $0.id == clip.trackID }) {
+			destination = linkedTrack
+		} else { destination = try newName.map { try next.createTrack($0, kind: track.kind) } ?? track }
 		if !updating, session.state.markIn != nil, session.state.markOut != nil, session.selection == nil {
 			throw ClipEditError.invalidSelection
 		}
@@ -1664,6 +1670,7 @@ struct ProjectEditorView: View {
 		let editedPlacement = updating && next.placements != project.placements
 		try completePlacement(next, action: action, mode: mode, destination: destination, announce: announce)
 		if updating {
+			if let track = editing.track { activeTrack = track.id }
 			if editedPlacement { placementFocus = trigger }
 			board = nil
 		}

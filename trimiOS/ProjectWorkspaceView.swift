@@ -5,6 +5,7 @@ struct ProjectBoard: Identifiable {
 	let source: ProjectMediaSource
 	let placement: ProjectPlacement?
 	let session: CuttingBoardSession
+	var track: TimelineTrack?
 }
 
 struct ProjectWorkspaceView: View {

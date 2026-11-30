@@ -154,7 +154,7 @@ private enum HelpTopic: String, CaseIterable {
 			])]
 		case .mixer:
 			[HelpSection("Mix an audio clip", numbered: true, [
-				"Open an audio file on its own, or open an audio clip from Project Media or a project timeline. In the Audio Cutting Board, choose Edit Actions, then Mixer.",
+				"Open an audio file on its own, or choose Open Audio Cutting Board from an audio timeline clip. This includes the sound linked to a video clip. Choose Edit Actions, then Mixer. Saving keeps linked audio and video timing together.",
 				"Use Play or Magic Tap to listen while adjusting Volume, Pan, Balance, Stereo Width, Channel Routing, or Master Volume. Mute silences the clip. Reset Mix restores the defaults.",
 				"Pan moves the sound left or right. Balance lowers one side of a stereo recording. Stereo Width narrows the sound toward mono or widens its separation. Channel Routing uses both channels, copies either channel to both sides, or swaps left and right.",
 				"For a timeline clip, choose Save Changes in the Cutting Board to keep its mix. Append and Add at Playhead also include the current mix. Each clip keeps its own settings; the track mixer adjusts their combined output.",
@@ -234,6 +234,7 @@ private enum HelpTopic: String, CaseIterable {
 				"I and O mark In and Out at the current playhead without stopping playback. Hold Option to clear a marker. Semicolon and Apostrophe move to the previous and next boundary or marker. Command-Left and Command-Right do the same.",
 				"Command-Option-Up and Command-Option-Down select a track. C or Return opens the focused clip, or the clip at or after the playhead when no clip is focused. Command-B splits at the playhead. Command-[ and Command-] trim the start and end.",
 				"On a caption or description timeline, C or Return edits the focused entry or the entry at the playhead. S selects an entry, and Delete removes the selected entries.",
+				"A timeline clip's menu and VoiceOver actions begin with its Cutting Board, Select Clip or Deselect Clip, and drag commands. Movement and editing commands follow, with removal and deletion last. Source images offer Open Image Cutting Board; timed images on a video track offer Open Video Cutting Board.",
 				"S selects or deselects a clip. With a clip focused, Shift-S starts a drag or adds the clip to the current drag. Use Left or Right Arrow to choose a destination and Command-Option-V to drop. Escape cancels. Without a selected destination, Command-Option-V drops after the focused clip.",
 				"Command-Option-Left and Command-Option-Right move a clip or selected group earlier or later. Delete removes the selected clips. Command-Z undoes and Command-Shift-Z redoes."
 			]), HelpSection("Create a project", numbered: true, [

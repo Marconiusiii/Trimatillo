@@ -222,6 +222,7 @@ final class CuttingBoardSession: ObservableObject {
 	private let audioFormat = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
 	private let audioSession = EditorPlaybackAudioSession()
 	private var clipMedia = StereoMedia()
+	private var extractedAudioNeedsStereo = false
 	private var sourceAudioPreview: AVComposition?
 	private var mixProcessors: [TrackMixProcessor] = []
 	private var mixGestureStart: Snapshot?
@@ -318,8 +319,26 @@ final class CuttingBoardSession: ObservableObject {
 			position: min(state.position, length)), action: "Image Duration")
 	}
 
-	static func openReferenced(asset: AVAsset, title: String, access: AnyObject, ranges: [CMTimeRange]?, generatedFrame: CMTime? = nil) async throws -> CuttingBoardSession {
-		let session = try await load(asset: asset, title: title)
+	static func openReferenced(asset: AVAsset, title: String, access: AnyObject, ranges: [CMTimeRange]?, audioOnly: Bool = false, generatedFrame: CMTime? = nil) async throws -> CuttingBoardSession {
+		let videoTracks = audioOnly ? try await asset.loadTracks(withMediaType: .video) : []
+		let extractingAudio = !videoTracks.isEmpty
+		let editingAsset: AVAsset
+		if extractingAudio {
+			let composition = AVMutableComposition()
+			guard let audio = try await MediaQuality.playbackAudioTrack(asset),
+				let output = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw CocoaError(.fileReadCorruptFile) }
+			let duration = try await asset.load(.duration)
+			// Use the asset's full duration, retaining any silent gap at either end of its audio.
+			try output.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: audio, at: .zero)
+			editingAsset = composition
+		} else { editingAsset = asset }
+		let session = try await load(asset: editingAsset, title: title)
+		if extractingAudio {
+			var quality = try await MediaQuality.inspect(asset)
+			quality.hdr = false
+			session.extractedAudioNeedsStereo = quality.needsAudioChoice
+			session.mediaQuality = quality
+		}
 		session.projectAccess = access
 		session.generatedFrame = generatedFrame
 		if let ranges {
@@ -1344,6 +1363,7 @@ extension CuttingBoardSession {
 
 	func exportClip(type requested: AVFileType? = nil, allowStereo: Bool = false) async throws -> ExportFile {
 		let preserveAudio = mediaQuality.needsAudioChoice && !allowStereo
+		if preserveAudio && extractedAudioNeedsStereo { throw MediaExportFailure.spatialPreservation }
 		if preserveAudio && state.mix != .neutral { throw MediaExportFailure.spatialProcessing }
 		if preserveAudio && !mediaQuality.spatialAudio { throw MediaExportFailure.spatialPreservation }
 		let exportAsset: AVAsset
