@@ -324,7 +324,7 @@ private enum HelpTopic: String, CaseIterable {
 			]), HelpSection("Edit selected clips", numbered: true, [
 				"Choose Select Clip in each clip's accessibility actions or menu. Selected clips form a group on that track. Choose Deselect Clip to remove a clip from the group.",
 				"Choose Shift Clip to move one clip, or Shift Clips on a selected clip to move the group. Choose Earlier or Later, enter Seconds, then choose Shift.",
-				"Choose Open Clips Cutting Board on a selected clip. The selected clips play consecutively for editing. Use the Cutting Board playback commands, markers, trimming, and Direct Touch gestures to edit the group. Command-U saves the changes. Close the Cutting Board to return to the selected track in the Editor.",
+				"Choose Open Clips Cutting Board on a selected clip. The selected clips play consecutively for editing. Use the Cutting Board playback commands, markers, trimming, and Direct Touch gestures to edit the group. Command-U saves the changes. Closing returns VoiceOver to the clip that opened the board, or to the track heading if that clip was removed.",
 				"Choose Quick Fade or Compositing from Effects to apply settings to the selected clips. Save Changes applies your edits to the project. Linked audio follows the video, and a magnetic track moves later clips to close the removed time.",
 				"Choose Remove Clips from Track on a selected clip to remove the group. Undo restores the group together."
 			]), Self.projectExport, HelpSection("Reopen and reconnect", numbered: true, [

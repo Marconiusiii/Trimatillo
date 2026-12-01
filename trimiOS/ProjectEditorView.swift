@@ -161,6 +161,7 @@ struct ProjectEditorView: View {
 	@State private var trigger: String?
 	@State private var openingBoard = false
 	@State private var boardReturnTrack: String?
+	@State private var boardReturnRow: String?
 
 	@State private var presentingBoard = false
 	@State private var boardLoadError: String?
@@ -1279,7 +1280,8 @@ struct ProjectEditorView: View {
 		})
 	}
 
-	private func beginBoardReturn(track: TimelineTrack?) {
+	private func beginBoardReturn(row: String, track: TimelineTrack?) {
+		boardReturnRow = row
 		boardReturnTrack = track?.id ?? activeTrack
 	}
 
@@ -1293,12 +1295,27 @@ struct ProjectEditorView: View {
 		if let track = boardReturnTrack, project.editorTimelines.contains(where: { $0.id == track }) {
 			activeTrack = track
 		}
+		let returnRow = boardReturnRow.flatMap { row -> String? in
+			if project.sources.contains(where: { $0.id.uuidString == row }) { return row }
+			let track = selectedTrack
+			let exists = project.displayedClips(on: track).contains {
+				(track.id == $0.trackID ? "" : "linked/") + $0.id.uuidString == row
+			}
+			return exists ? row : (tool == .editor ? track.id : "projectDirectTouch")
+		}
 		boardReturnTrack = nil
-		if placementNeedsRebuild {
+		boardReturnRow = nil
+		let rebuild = placementNeedsRebuild
+		if rebuild {
 			placementNeedsRebuild = false
 			revision += 1
 		}
 		placementFocus = nil
+		guard error == nil, let returnRow else { return }
+		// Request the originating control only after the native cover dismisses.
+		// A changed timeline must finish preparing before its controls are accessible.
+		if rebuild || preparingTimeline { placementFocus = returnRow }
+		else { focus = returnRow }
 	}
 
 	private func restoreClipFocus() {
@@ -1554,7 +1571,7 @@ struct ProjectEditorView: View {
 			playback.releaseAudio()
 			let origin = rowID ?? (track.id == clip.trackID ? "" : "linked/") + clip.id.uuidString
 			trigger = origin
-			beginBoardReturn(track: track)
+			beginBoardReturn(row: origin, track: track)
 			clipsBoard = request
 		} catch { self.error = error.localizedDescription }
 	}
@@ -1563,7 +1580,7 @@ struct ProjectEditorView: View {
 		playback.releaseAudio()
 		let origin = rowID ?? (placement.map { (track?.kind == .audio && $0.track == .video ? "linked/" : "") + $0.id.uuidString } ?? source.id.uuidString)
 		trigger = origin
-		beginBoardReturn(track: track)
+		beginBoardReturn(row: origin, track: track)
 		if source.isStillImage, placement == nil, project.picture == nil {
 			imageSetupSource = source
 			return
