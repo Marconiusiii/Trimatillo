@@ -51,6 +51,8 @@ The repository contains the app, Share extension, shared scheme, assets, and loc
 
 The checked-in bundle identifiers are `com.marconius.trimato-ios` and `com.marconius.trimato-ios.share`. The project directory and scheme retain the original `trimiOS` name; the displayed app name is Trimatillo.
 
+Set Version and Build in the app target's Identity fields. The Share extension reads those values during builds and archives using `Scripts/share-version.sh`; its processed Info.plist is generated in the build directory.
+
 For a command-line compilation check without signing:
 
 ```sh

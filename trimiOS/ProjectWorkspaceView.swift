@@ -26,8 +26,7 @@ struct ProjectWorkspaceView: View {
 	var body: some View {
 		ProjectEditorView(project: $project, support: support, openProjectIDs: openProjectIDs.union([project.id]), close: closeProject, playback: playback,
 			board: $board, imageBoard: $imageBoard, revision: $revision, preparedRevision: preparedRevision, saves: saves)
-			.task(id: board == nil && imageBoard == nil ? revision : nil) {
-				guard board == nil && imageBoard == nil else { return }
+			.task(id: revision) {
 				if preparedRevision == revision, playback.ready || project.placements.isEmpty { return }
 				let preparing = revision
 				do {
