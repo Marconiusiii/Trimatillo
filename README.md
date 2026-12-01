@@ -77,7 +77,7 @@ The shared scheme uses `StoreKit/SupportTrimatillo.storekit` for local Debug run
 
 Projects retain references to imported Photos and Files media. Project-owned recordings are stored with the project. Temporary working files are kept separately and can be cleared through the app's Storage settings.
 
-Both targets include privacy manifests. Read the [privacy policy](https://marconius.com/trimato/privacy/) for the app's privacy information. Use Send App Feedback in Settings to contact the developer.
+Both targets include privacy manifests. Read the [privacy policy](https://marconius.com/trimatillo/privacy/) for the app's privacy information. Use Send App Feedback in Settings to contact the developer.
 
 ## License
 

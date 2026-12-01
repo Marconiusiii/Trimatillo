@@ -65,7 +65,7 @@ struct SettingsView: View {
 							mailFailed = failed
 						}
 					}
-					Link("Privacy Policy", destination: URL(string: "https://marconius.com/trimato/privacy/")!)
+					Link("Privacy Policy", destination: URL(string: "https://marconius.com/trimatillo/privacy/")!)
 						.accessibilityRemoveTraits(.isButton)
 						.accessibilityAddTraits(.isLink)
 				} header: { heading("About") } footer: {
