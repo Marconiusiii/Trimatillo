@@ -159,6 +159,16 @@ struct ProjectEditorView: View {
 	@AppStorage("showAudioWaveforms", store: EditorPreferences.shared) private var showAudioWaveforms = false
 	@AccessibilityFocusState private var focus: String?
 	@State private var trigger: String?
+	@State private var boardReturnRow: String?
+	@State private var boardReturnTrack: String?
+	@State private var returningFromBoard = false
+
+	private var boardReturnFocus: String? {
+		guard returningFromBoard, board == nil, imageBoard == nil, clipsBoard == nil,
+			!loading, error == nil, preparedRevision == revision,
+			playback.ready || project.placements.isEmpty else { return nil }
+		return boardReturnRow
+	}
 
 	private var preparingTimeline: Bool {
 		board == nil && imageBoard == nil && !project.placements.isEmpty && (preparedRevision != revision || playback.preparing)
@@ -282,7 +292,7 @@ struct ProjectEditorView: View {
 				}
 			}
 			.sheet(item: transitionBinding(direct: false), onDismiss: finishTransition, content: transitionSheet)
-			.fullScreenCover(item: $clipsBoard, onDismiss: restoreClipFocus) { request in
+			.fullScreenCover(item: $clipsBoard, onDismiss: finishBoardReturn) { request in
 				if let model = try? ClipsBoardModel(request) {
 					ClipsCuttingBoardView(model: model) { edited in
 						guard project == request.project else { throw ProjectFailure("The project changed. Reopen Clips Cutting Board to edit the current clips.") }
@@ -337,7 +347,7 @@ struct ProjectEditorView: View {
 					CaptionedProjectPreview(playback: preview, cues: cues, aspect: pictureAspect)
 				} else { FullScreenPreview(playback: preview) }
 			}
-			.fullScreenCover(item: $board, onDismiss: { focus = trigger }) { editing in
+			.fullScreenCover(item: $board, onDismiss: finishBoardReturn) { editing in
 				CuttingBoardKeyboard(session: editing.session, projectActions: boardActions(editing)) { board = nil }
 			}
 			.sheet(item: $imageSetupSource, onDismiss: {
@@ -358,7 +368,7 @@ struct ProjectEditorView: View {
 					}
 				}.editorAppearance()
 			}
-			.fullScreenCover(item: $imageBoard, onDismiss: { focus = trigger }) { editing in
+			.fullScreenCover(item: $imageBoard, onDismiss: finishBoardReturn) { editing in
 				ImageCuttingBoard(request: editing, previewStart: playback.position, projectPreview: { seconds, settings in
 					try imagePreviewProject(editing.source, seconds: seconds, settings: settings)
 				}, close: { imageBoard = nil }, append: { seconds, settings in
@@ -570,6 +580,7 @@ struct ProjectEditorView: View {
 				.contextMenu { EditorMenuAction.buttons(actions) }
 				.editorMenuActions(source.mediaType.label(for: source.displayName), actions)
 				.accessibilityFocused($focus, equals: source.id.uuidString)
+				.task(id: boardReturnFocus == source.id.uuidString) { restoreBoardFocus(to: source.id.uuidString) }
 				.task(id: importFocus) {
 					guard importFocus == source.id, !loading else { return }
 					await Task.yield()
@@ -787,6 +798,7 @@ struct ProjectEditorView: View {
 			.accessibilityAddTraits(.isHeader)
 			.contextMenu { EditorMenuAction.buttons(actions) }
 			.accessibilityFocused($focus, equals: track.id)
+			.task(id: boardReturnFocus == track.id) { restoreBoardFocus(to: track.id) }
 			.dropDestination(for: String.self) { items, _ in drop(items, on: track, beside: nil, after: true) }
 			.editorMenuActions(track.title, actions)
 	}
@@ -837,6 +849,7 @@ struct ProjectEditorView: View {
 					.accessibilityLabel("Direct Touch Editor")
 					.buttonStyle(EditorButtonStyle())
 					.accessibilityFocused($focus, equals: "projectDirectTouch")
+					.task(id: boardReturnFocus == "projectDirectTouch") { restoreBoardFocus(to: "projectDirectTouch") }
 				}
 				if project.placements.contains(where: { $0.track == .video }) {
 					Button { fullScreenPreview = playback.makePreview() } label: {
@@ -1221,6 +1234,7 @@ struct ProjectEditorView: View {
 		.contextMenu { EditorMenuAction.buttons(actions) }
 		.focused($keyboardClip, equals: rowID)
 		.accessibilityFocused($focus, equals: rowID)
+		.task(id: boardReturnFocus == rowID) { restoreBoardFocus(to: rowID) }
 		.draggable(payload(for: clip))
 		.accessibilityDragPoint(.center, description: Text(name))
 		.modifier(ClipDropTarget(name: name) { items, after in
@@ -1262,6 +1276,41 @@ struct ProjectEditorView: View {
 		if next.placements != project.placements { placementFocus = track.id }
 		commit(next, action: enabled ? "Enable Magnetic" : "Disable Magnetic")
 		focus = track.id
+	}
+
+	private func beginBoardReturn(row: String, track: TimelineTrack?) {
+		boardReturnRow = row
+		boardReturnTrack = track?.id ?? activeTrack
+		returningFromBoard = false
+	}
+
+	private func finishBoardReturn() {
+		if let track = boardReturnTrack, project.editorTimelines.contains(where: { $0.id == track }) {
+			activeTrack = track
+		}
+		if let row = boardReturnRow, !project.sources.contains(where: { $0.id.uuidString == row }) {
+			let track = selectedTrack
+			let clips = project.displayedClips(on: track)
+			let exists = clips.contains { (track.id == $0.trackID ? "" : "linked/") + $0.id.uuidString == row }
+			if !exists {
+				boardReturnRow = tool == .editor ? track.id : "projectDirectTouch"
+			}
+		}
+		// A board can change the project repeatedly. Rebuild once, after its cover has dismissed.
+		if placementNeedsRebuild {
+			placementNeedsRebuild = false
+			revision += 1
+		}
+		placementFocus = nil
+		returningFromBoard = true
+	}
+
+	private func restoreBoardFocus(to row: String) {
+		guard !Task.isCancelled, boardReturnFocus == row else { return }
+		focus = row
+		returningFromBoard = false
+		boardReturnRow = nil
+		boardReturnTrack = nil
 	}
 
 	private func restoreClipFocus() {
@@ -1512,14 +1561,18 @@ struct ProjectEditorView: View {
 		do {
 			_ = try ClipsBoardModel(request)
 			playback.releaseAudio()
-			trigger = rowID ?? clip.id.uuidString
+			let origin = rowID ?? (track.id == clip.trackID ? "" : "linked/") + clip.id.uuidString
+			trigger = origin
+			beginBoardReturn(row: origin, track: track)
 			clipsBoard = request
 		} catch { self.error = error.localizedDescription }
 	}
 
 	private func openBoard(_ source: ProjectMediaSource, placement: ProjectPlacement?, rowID: String? = nil, track: TimelineTrack? = nil) {
 		playback.releaseAudio()
-		trigger = rowID ?? (placement?.id ?? source.id).uuidString
+		let origin = rowID ?? (placement.map { (track?.kind == .audio && $0.track == .video ? "linked/" : "") + $0.id.uuidString } ?? source.id.uuidString)
+		trigger = origin
+		beginBoardReturn(row: origin, track: track)
 		if source.isStillImage, placement == nil, project.picture == nil {
 			imageSetupSource = source
 			return
@@ -1667,11 +1720,9 @@ struct ProjectEditorView: View {
 		if !session.hasVideo {
 			if editing.placement == nil, let index = next.sources.firstIndex(where: { $0.id == source.id }) { next.sources[index].audioMix = session.clipMix }
 		}
-		let editedPlacement = updating && next.placements != project.placements
 		try completePlacement(next, action: action, mode: mode, destination: destination, announce: announce)
 		if updating {
 			if let track = editing.track { activeTrack = track.id }
-			if editedPlacement { placementFocus = trigger }
 			board = nil
 		}
 	}
@@ -1768,7 +1819,7 @@ struct ProjectEditorView: View {
 		if rebuild {
 			if voiceInsertion != nil { placementNeedsRebuild = true }
 			else if descriptionEntry != nil { descriptionNeedsRebuild = true }
-			else if clipsBoard != nil || shifting != nil || movingToTime != nil || trackForMove != nil { placementNeedsRebuild = true }
+			else if board != nil || imageBoard != nil || clipsBoard != nil || shifting != nil || movingToTime != nil || trackForMove != nil { placementNeedsRebuild = true }
 			else { revision += 1 }
 		}
 	}

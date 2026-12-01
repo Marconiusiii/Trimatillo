@@ -28,6 +28,7 @@ struct ProjectWorkspaceView: View {
 			board: $board, imageBoard: $imageBoard, revision: $revision, preparedRevision: preparedRevision, saves: saves)
 			.task(id: board == nil && imageBoard == nil ? revision : nil) {
 				guard board == nil && imageBoard == nil else { return }
+				if preparedRevision == revision, playback.ready || project.placements.isEmpty { return }
 				let preparing = revision
 				do {
 					try await renewFileReferences()
