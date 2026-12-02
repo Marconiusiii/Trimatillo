@@ -18,6 +18,7 @@ private struct ImagePlacementDraft: Identifiable {
 
 struct ImageCuttingBoard: View {
 	let request: SourceImageBoard
+	let feedback: PlacementFeedback
 	let previewStart: CMTime
 	let projectPreview: (Double, ClipCompositing) throws -> EditingProject
 	let close: () -> Void
@@ -32,10 +33,11 @@ struct ImageCuttingBoard: View {
 	@FocusState private var typing: Bool
 	@AccessibilityFocusState private var placementFocused: Bool
 
-	init(request: SourceImageBoard, previewStart: CMTime, projectPreview: @escaping (Double, ClipCompositing) throws -> EditingProject, close: @escaping () -> Void,
+	init(request: SourceImageBoard, feedback: PlacementFeedback, previewStart: CMTime, projectPreview: @escaping (Double, ClipCompositing) throws -> EditingProject, close: @escaping () -> Void,
 		append: @escaping (Double, ClipCompositing) throws -> Void,
 		placementSheet: @escaping (Double, ClipCompositing, @escaping () -> Void) -> AnyView) {
 		self.request = request
+		self.feedback = feedback
 		self.previewStart = previewStart
 		self.projectPreview = projectPreview
 		self.close = close
@@ -64,6 +66,7 @@ struct ImageCuttingBoard: View {
 					do { previewProject = try projectPreview(try duration(), settings) }
 					catch { self.error = error.localizedDescription }
 				}.accessibilityFocused($previewFocused)
+				PlacementStatusView(feedback: feedback)
 				Button("Append") {
 					typing = false
 					do { try append(try duration(), settings) } catch { self.error = error.localizedDescription }

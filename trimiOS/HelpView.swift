@@ -130,7 +130,7 @@ private enum HelpTopic: String, CaseIterable {
 				"With VoiceOver, swipe up or down on Scale, either offset, or Opacity to adjust by 10 percentage points. Double-tap and hold, then drag for single-percentage adjustments. Rotation uses the same gestures in degrees.",
 				"Reset Values restores Fit, Center, 100% Scale and Opacity, zero Rotation and offsets, Normal blending, and a transparent background. It turns off Flip Horizontally and resets Background Color to black. Duration stays unchanged.",
 				"Choose Preview in Project to play the image over the project at the playhead and check its position, transparency, and blend mode.",
-				"Choose Append to create the image clip at the end of the current video track. Use Add at Playhead to insert, overwrite, or add it to a new video track. Each added clip keeps its own duration and appearance."
+				"Choose Append to create the image clip at the end of the current video track. Use Add at Playhead to insert, overwrite, or add it to a new video track. Each added clip keeps its own duration and appearance. The status beside the placement controls shows the destination and number of additions during this visit."
 			]), HelpSection("Edit an image clip", numbered: true, [
 				"Open a timeline image clip's Video Cutting Board to play and trim it. Choose Image Settings in Edit Actions to change its duration, background, sizing, or position.",
 				"Apply fades and transitions from Timeline Clips or the Editor's Transitions menu. An image remains visible through the transition's extra frames."
@@ -244,16 +244,20 @@ private enum HelpTopic: String, CaseIterable {
 				"To set a length to aim for, turn on Use Set Project Duration and enter the Duration in Seconds. Clips can extend beyond that duration."
 			]), HelpSection("Help and app settings", [
 				"From any project tab, open Project Actions and choose Help or Trimatillo Settings. Trimatillo Settings changes app-wide preferences, including appearance, timecode, and Direct Touch scrubbing."
+			]), HelpSection("Mute while scrubbing", numbered: true, [
+				"Open Trimatillo Settings and find Editing.",
+				"Turn on Mute While Scrubbing to move through the Cutting Board or project timeline without scrub audio. The playhead and video preview continue to update.",
+				"Turn it off to hear scrub audio again. Normal playback and exported audio are unchanged."
 			]), HelpSection("Change project settings", numbered: true, [
 				"Open Project Actions beside the project name and choose Project Settings.",
 				"Edit the name, resolution, frame rate, or duration. Resolution and frame rate apply to project playback and export."
 			]), HelpSection("Arrange clips", numbered: true, [
-				"Expand Project Media and choose Import Media. Choose Photo Library for photos, Video Library for videos, or Files for images, video, and audio.",
+				"Expand the Project Media heading. Choose Import Media above the source list. Choose Photo Library for photos, Video Library for videos, or Files for images, video, and audio.",
 				"Select images or video clips in the order you want to import them. Choose Preview Image or Preview Images in Photo Library, or Preview Clip or Preview Clips in Video Library.",
 				"With VoiceOver, adjust the Image Preview or Clip Preview page control to move between your selections. You can also swipe horizontally between pages. Magic Tap plays or pauses the current video. Changing pages pauses playback.",
 				"Turn off Include Image or Include Clip to leave the current item out of the import. Choose Use Image or Use Images for photos, or Use Clip or Use Clips for videos, to add the included items to Project Media. VoiceOver focus moves to the first imported item.",
 				"Choose Open Cutting Board from the source clip's accessibility actions or menu. Trim the clip or cut a marked range.",
-				"Choose Append to add the marked portion after the last clip on the selected compatible track. With fewer than two markers, Append uses the entire current edit. Keep the Cutting Board open to append another passage.",
+				"Choose Append to add the marked portion after the last clip on the selected compatible track. With fewer than two markers, Append uses the entire current edit. The status beside the placement controls shows the completed action, destination track, and number of additions during this visit. Keep the Cutting Board open to append another passage.",
 				"Primary Audio Track includes the linked sound from Primary Video. The linked clip follows the video through trims, splits, moves, and removal. Use Track Effects on Primary Audio Track to adjust its volume.",
 				"Choose a timeline clip to jump to its start or end, remove it, or reopen its Cutting Board. Choose Save Changes to update that placement. Closing the Cutting Board returns VoiceOver to the clip you opened.",
 				"Use the Undo menu to undo or redo a project change."
@@ -373,7 +377,7 @@ private enum HelpTopic: String, CaseIterable {
 				"Fast Forward plays forward. Rewind plays backward. Repeat either control to advance through 1x, 1.5x, 2x, 4x, and 8x. Switching direction starts at 1x.",
 				"Use the Go to Start accessibility action on Rewind or Go to End on Fast Forward to move to that boundary of the edited clip.",
 				"Press Space or K to play or pause, J to rewind, and L to play forward. Left and Right Arrow step one frame. Keyboard commands in Help lists all Cutting Board shortcuts.",
-				"Drag the Playhead slider to scrub through the edited clip. Lift your finger to leave the playhead at that position.",
+				"Drag the Playhead slider to scrub through the edited clip. Lift your finger to leave the playhead at that position. To scrub silently, turn on Mute While Scrubbing under Editing in Settings.",
 				"Step Back and Step Forward move backward or forward one frame, using the clip's frame rate in the Cutting Board or the project's frame rate in Editor.",
 				"Choose Jump to Time, enter seconds or a time separated by colons, then choose Jump.",
 				"For frame entry, choose Frames under Timecode in Settings before opening the clip. On the Cutting Board, choose Jump to Time, enter a frame number, and choose Jump. Counting starts at zero."

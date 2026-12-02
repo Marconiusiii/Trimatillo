@@ -137,6 +137,7 @@ struct ProjectEditorView: View {
 	@State private var clipTask: Task<Void, Never>?
 	@State private var projectSheet: ProjectSheet?
 	@State private var exportCompleted = false
+	@StateObject private var placementFeedback = PlacementFeedback()
 	@StateObject private var exportCue = ProjectExportCue()
 	@State private var undo: [HistoryEntry] = []
 	@State private var redo: [HistoryEntry] = []
@@ -556,6 +557,8 @@ struct ProjectEditorView: View {
 
 		DisclosureGroup(isExpanded: $expanded) {
 			sourcePicker("Import Media", source: nil)
+				.padding(.vertical, 8)
+			Divider()
 			ForEach(project.sources) { source in
 				let actions = (source.generator == nil ? [] : [EditorMenuAction("Edit Generator") { openGenerator(source: source, rowID: source.id.uuidString) }]) + [
 					EditorMenuAction(source.isStillImage ? "Open Image Cutting Board" : source.picture == nil ? "Open Audio Cutting Board" : "Open Video Cutting Board") { openBoard(source, placement: nil) },
@@ -577,7 +580,14 @@ struct ProjectEditorView: View {
 					importFocus = nil
 				}
 			}
-		} label: { Text("Project Media").editorTouchRow(alignment: .leading).accessibilityAddTraits(.isHeader) }
+		} label: {
+			Text("Project Media")
+				.font(.headline)
+				.foregroundStyle(.primary)
+				.editorTouchRow(alignment: .leading)
+				.accessibilityAddTraits(.isHeader)
+		}
+		.padding(.vertical, 8)
 		let markerActions = [EditorMenuAction("Add Marker") { addProjectMarker(.marker) }, EditorMenuAction("Add Chapter") { addProjectMarker(.chapter) }]
 		Menu { EditorMenuAction.buttons(markerActions) } label: { Text("Markers").editorTouchRow(alignment: .leading) }
 		.editorMenuActions("Markers", markerActions)
@@ -1264,7 +1274,7 @@ struct ProjectEditorView: View {
 	}
 
 	private func imageCuttingBoard(_ editing: SourceImageBoard) -> some View {
-		ImageCuttingBoard(request: editing, previewStart: playback.position, projectPreview: { seconds, settings in
+		ImageCuttingBoard(request: editing, feedback: placementFeedback, previewStart: playback.position, projectPreview: { seconds, settings in
 			try imagePreviewProject(editing.source, seconds: seconds, settings: settings)
 		}, close: { presentingBoard = false }, append: { seconds, settings in
 			try placeImage(editing.source.id, seconds: seconds, settings: settings, mode: .append, track: imageDestination)
@@ -1281,6 +1291,7 @@ struct ProjectEditorView: View {
 	}
 
 	private func beginBoardReturn(row: String, track: TimelineTrack?) {
+		placementFeedback.reset()
 		boardReturnRow = row
 		boardReturnTrack = track?.id ?? activeTrack
 	}
@@ -1679,7 +1690,7 @@ struct ProjectEditorView: View {
 			do { try place(board, mode: mode, track: destination()) }
 			catch { board.session.message = error.localizedDescription }
 		}
-		return BoardProjectActions(append: { quick(.append) }, split: { quick(.split) }, overwrite: { quick(.overwrite) },
+		return BoardProjectActions(feedback: placementFeedback, append: { quick(.append) }, split: { quick(.split) }, overwrite: { quick(.overwrite) },
 			update: board.placement == nil ? nil : { quick(.update) }, placementSheet: { directTouch, placed in
 				AnyView(PlacementSheet(tracks: project.tracks.filter { $0.kind == kind }, destination: destination(),
 					offersAudio: kind == .video && board.source.hasAudio, directTouch: directTouch) { track, name, mode, omitAudio in
@@ -1747,6 +1758,8 @@ struct ProjectEditorView: View {
 		try save(next, action: action)
 		activeTrack = destination.id
 		guard mode != .update else { return }
+		let verb = mode == .append ? "Appended to " : mode == .split ? "Inserted into " : "Overwrote in "
+		placementFeedback.record(verb + destination.title)
 		announce((mode == .append ? "Appended to " : "Added to ") + destination.title)
 	}
 

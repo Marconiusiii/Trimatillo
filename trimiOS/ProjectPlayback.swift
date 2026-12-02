@@ -335,7 +335,7 @@ private struct ScrubAudioWindow {
 	}
 
 	func primeScrubAudio() {
-		guard ready, !playing, !scrubbing, let item = player.currentItem, item.audioMix != nil else { return }
+		guard !EditorPreferences.muteWhileScrubbing, ready, !playing, !scrubbing, let item = player.currentItem, item.audioMix != nil else { return }
 		let target = position
 		guard window?.contains(target) != true else { return }
 		warmup?.cancel()
@@ -381,7 +381,7 @@ private struct ScrubAudioWindow {
 				}
 			}
 		}
-		guard item.audioMix != nil, !scrubAudioFailed else { return }
+		guard !EditorPreferences.muteWhileScrubbing, item.audioMix != nil, !scrubAudioFailed else { return }
 		pendingScrub = target
 		guard scrubTask == nil else { return }
 		scrubTask = Task {

@@ -32,7 +32,7 @@ struct CuttingBoardKeyboard: UIViewControllerRepresentable {
 
 	var forwardedActions: BoardProjectActions? {
 		guard let projectActions else { return nil }
-		return BoardProjectActions(append: { self.projectActions?.append() },
+		return BoardProjectActions(feedback: projectActions.feedback, append: { self.projectActions?.append() },
 			split: { self.projectActions?.split() }, overwrite: { self.projectActions?.overwrite() },
 			update: projectActions.update == nil ? nil : { self.projectActions?.update?() },
 			placementSheet: { directTouch, placed in

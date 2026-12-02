@@ -13,6 +13,7 @@ struct SettingsView: View {
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 	@AppStorage("timecodeFormat", store: EditorPreferences.shared) private var format = TimecodeFormat.milliseconds
 	@AppStorage("directTouchScrubbing", store: EditorPreferences.shared) private var scrubbing = DirectTouchScrubbing.absolute
+	@AppStorage("muteWhileScrubbing", store: EditorPreferences.shared) private var muteWhileScrubbing = false
 	@State private var composing = false
 	@State private var mailFailed = false
 	@AccessibilityFocusState private var feedbackFocused: Bool
@@ -31,10 +32,13 @@ struct SettingsView: View {
 					Picker("Appearance", selection: $appearance) {
 						ForEach(EditorAppearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 					}
+					.tint(color.accent)
 					Picker("Control Color", selection: $color) {
 						ForEach(ControlColor.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 					}
+					.tint(color.accent)
 					Toggle("Show Audio Waveforms", isOn: $showAudioWaveforms)
+					.tint(color.accent)
 				} header: { heading("Appearance") }
 				Section {
 					Picker("Timecode", selection: $format) {
@@ -43,6 +47,7 @@ struct SettingsView: View {
 					Picker("Direct Touch Scrubbing", selection: $scrubbing) {
 						ForEach(DirectTouchScrubbing.allCases, id: \.self) { Text($0.rawValue).tag($0) }
 					}
+					Toggle("Mute While Scrubbing", isOn: $muteWhileScrubbing)
 					Toggle("Shake to Undo", isOn: $shake)
 				} header: { heading("Editing") }
 				Section {
@@ -73,6 +78,7 @@ struct SettingsView: View {
 					Text(verbatim: "© \(year) Marco Salsiccia, \(MailComposerView.version)")
 				}
 			}
+			.tint(color.accent)
 			.editorListMargins()
 			.scrollContentBackground(.hidden)
 			.background(EditorTheme.workspace)

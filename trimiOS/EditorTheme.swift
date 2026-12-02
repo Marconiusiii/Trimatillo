@@ -93,6 +93,7 @@ enum TimecodeFormat: String, CaseIterable {
 
 enum EditorPreferences {
 	static let shared = UserDefaults(suiteName: "group.com.marconius.trimato-ios")!
+	static var muteWhileScrubbing: Bool { shared.bool(forKey: "muteWhileScrubbing") }
 	static var shakeEnabled: Bool {
 		shared.object(forKey: "shakeToUndo") as? Bool ?? true
 	}

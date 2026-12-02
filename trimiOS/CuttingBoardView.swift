@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import Combine
 import SwiftUI
 import UIKit
 
@@ -82,7 +83,40 @@ func directTouchReturnMessage(after confirmation: String? = nil) -> String {
 	[confirmation, "In Direct Touch Editor"].compactMap { $0 }.joined(separator: ". ")
 }
 
+@MainActor final class PlacementFeedback: ObservableObject {
+	@Published private(set) var message: String?
+	@Published private(set) var count = 0
+
+	func record(_ message: String) {
+		count += 1
+		self.message = message
+	}
+
+	func reset() {
+		message = nil
+		count = 0
+	}
+}
+
+struct PlacementStatusView: View {
+	@ObservedObject var feedback: PlacementFeedback
+
+	var body: some View {
+		if let message = feedback.message {
+			VStack(alignment: .leading, spacing: 4) {
+				Label(message, systemImage: "checkmark.circle.fill").font(.headline)
+				Text("Additions this visit: \(feedback.count)")
+			}
+			.foregroundStyle(.primary)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(12)
+			.background(EditorTheme.surface)
+		}
+	}
+}
+
 struct BoardProjectActions {
+	let feedback: PlacementFeedback
 	let append: () -> Void
 	let split: () -> Void
 	let overwrite: () -> Void
@@ -130,6 +164,7 @@ struct CuttingBoardView: View {
 							.contentShape(Rectangle())
 							.accessibilityAddTraits(.isHeader)
 					}
+					if let projectActions { PlacementStatusView(feedback: projectActions.feedback) }
 					CuttingBoardTouchSurface(session: session, onClose: closeDirectTouchEditor, projectActions: projectActions)
 						.accessibilityFocused($surfaceFocused)
 						.directTouchReturnFeedback($returnMessage, focus: $surfaceFocused)
@@ -304,6 +339,7 @@ struct CuttingBoardView: View {
 				}
 			}
 			if let projectActions {
+				PlacementStatusView(feedback: projectActions.feedback)
 				ViewThatFits(in: .horizontal) {
 					EditorCommandRow { placementControls(projectActions) }
 					VStack(spacing: 0) { placementControls(projectActions) }

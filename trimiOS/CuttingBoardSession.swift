@@ -557,7 +557,7 @@ final class CuttingBoardSession: ObservableObject {
 		guard initial || next != position else { return }
 		state.position = next
 		if hasVideo { player.seek(to: next, toleranceBefore: .zero, toleranceAfter: .zero) }
-		guard hasAudio else { return }
+		guard hasAudio, !EditorPreferences.muteWhileScrubbing else { return }
 		pendingScrubTime = min(next, max(.zero, stepped(from: duration, by: -1)))
 		guard previewTask == nil else { return }
 		// Finish the current decode while newer touches replace the pending position.
