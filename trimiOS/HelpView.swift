@@ -63,7 +63,6 @@ private struct HelpSection {
 private enum HelpTopic: String, CaseIterable {
 	case first = "Quick Start"
 	case touch = "Direct Touch Editing"
-	case menus = "Menus and selections"
 	case actions = "VoiceOver actions"
 	case keys = "Keyboard commands"
 	case open = "Open a clip"
@@ -79,7 +78,6 @@ private enum HelpTopic: String, CaseIterable {
 
 	var introduction: String {
 		switch self {
-		case .menus: "Use selection menus to change a value and action menus to run a command."
 		case .generators: "Create text, backgrounds, and silence, then arrange visual layers over your video."
 		case .mixer: "Adjust volume and stereo position for project tracks and individual audio clips."
 		case .voicer: "Record a voice-over take and place it at a chosen time in your project."
@@ -110,15 +108,6 @@ private enum HelpTopic: String, CaseIterable {
 
 	var sections: [HelpSection] {
 		switch self {
-		case .menus: [HelpSection("Choose a value", numbered: true, [
-			"Open a selection control, such as Resolution, Microphone, Channel Routing, or Transition. Its current value appears beside the control name and has a checkmark in the menu.",
-			"Choose an option to change the value. Dismiss the menu without choosing an option to keep the current value."
-		]), HelpSection("Run an action", numbered: true, [
-			"Open an action menu, such as Project Actions, Edit Actions, Import Media, or a timeline clip. Choose the command you want to run.",
-			"For a saved project or a transition, tap to open it. Touch and hold to show its menu. With VoiceOver, these commands are also available through the Actions rotor.",
-			"Dismiss a menu without choosing a command to return to its control. A command may open another screen, change the project, or request confirmation."
-		])]
-
 		case .generators:
 			[HelpSection("Create a clip", numbered: true, [
 				"Choose the destination track with Timeline Chooser. In Project Direct Touch, swipe right with four fingers to open Add Generator. In Editor, use the track's Add Generator accessibility action, press G, or choose Generators.",
@@ -126,17 +115,13 @@ private enum HelpTopic: String, CaseIterable {
 				"For text, choose a preset and enter Text. Title and Subheading adds a second line; Name and Role adds a role below the name. Subtitle creates a text clip that appears over the video.",
 				"Open Typography to change font, bold, Font Size in points, or line spacing. Layout controls text position, safe margin, and width.",
 				"Choose Append, Insert at Playhead, Overwrite at Playhead, or New Track at Playhead. Enter a track name when creating a new track. Choose Preview to play the result in the project before adding it.",
-				"Enable Shift Other Tracks to move later clips, captions, and descriptions on other tracks by the generator's duration. Entries beginning before the placement time stay where they are. Leave it off to change only the destination track and its linked audio."
-			]), HelpSection("Choose generator options", numbered: true, [
-				"Open the menu beside Generator, Preset, Font, Placement, or Direction. The checkmark identifies the current choice.",
-				"Choose an option to update the control, or dismiss the menu to keep the current choice. Text Position, Position, Blend Mode, and Sizing use the same selection menus.",
-				"Choose Add to place the generator and return to the Editor. VoiceOver announces the generator type followed by added when the save succeeds.",
-				"For a color, open its color control, then open Preset Color and choose a color. Choose Done to apply it or Cancel to return without applying it."
+				"Enable Shift Other Tracks to move later clips, captions, and descriptions on other tracks by the generator's duration. Entries beginning before the placement time stay where they are. Leave it off to change only the destination track and its linked audio.",
+				"Choose Add to place the generator in the project."
 			]), HelpSection("Add photos and graphics", numbered: true, [
 				"Choose Import Media in Project Media, then select a photo from Photo Library or a JPEG, PNG, or HEIF image from Files.",
 				"Open Cutting Board from the source image's accessibility actions or menu. The Image Cutting Board shows a preview and controls for creating a timed video clip. Set Duration in Seconds; it starts at five seconds, or uses the project's marked In and Out range at import.",
 				"If the project has no video settings yet, choose its Resolution and Frames per Second in Project Video Settings, then select Use Settings.",
-				"Open Sizing and choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. The picker displays the selected method. Parts outside the frame are cropped.",
+				"Open Sizing and choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. Parts outside the frame are cropped.",
 				"Choose Center, an edge, or a corner with Position. Scale resizes the image around its center. Horizontal Offset and Vertical Offset move it across the frame. Transparent margins count as part of the image.",
 				"Leave Transparent Background on to layer the image over footage. Turn it off and choose Background Color to fill the frame behind the image, including transparent areas. Opacity adjusts the whole image clip; Blend Mode combines it with the tracks below.",
 				"Adjust Scale from 0% to 400%. 100% keeps the size established by Fit, Fill, or Original Size. Smaller values shrink the image toward its center; 0% makes it invisible. Scaling keeps the center in place and recalculates the offsets.",
@@ -165,7 +150,6 @@ private enum HelpTopic: String, CaseIterable {
 			]), HelpSection("Layer clips", numbered: true, [
 				"Place the title or other visual clip on a video track above the footage. Open the timeline clip in the Cutting Board, then choose Edit Actions and Compositing.",
 				"Opacity controls how much of the clip is visible. Blend Mode combines its colors with the tracks below. Scale changes the clip size; Position and the horizontal and vertical offsets place it within the project frame.",
-				"Open the Position or Blend Mode picker and choose a value. The picker displays the selection and applies it to the clip.",
 				"Choose Preview to play the project with these settings. Compositing applies to this timeline clip. Reset Compositing restores full opacity, normal blending, original size, and centered position.",
 				"For transparent titles, enable Transparent Background in Edit Generator. Background colors and text panels remain editable there. Project export includes the generated clips and their compositing settings."
 			])]
@@ -259,17 +243,11 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Same as Media to use the size and frame rate of the first video you place on the timeline. To set your own, choose a resolution and enter a frame rate.",
 				"Choose Custom to enter a width and height. With Lock Aspect Ratio on, changing one dimension adjusts the other.",
 				"To set a length to aim for, turn on Use Set Project Duration and enter the Duration in Seconds. Clips can extend beyond that duration."
-			]), HelpSection("Mix landscape and portrait video", numbered: true, [
-				"Import the videos into Project Media. Open the first video in the Cutting Board, make your edits, and choose Append for the destination video track.",
-				"Open each additional video and append it to that same track. Different resolutions and orientations can share the track. With Magnetic on, edits keep later clips together on that track.",
-				"The project keeps its chosen resolution and frame rate. With Same as Media, the first video placed on the timeline sets them. Each video is rotated upright and fitted proportionally inside the project frame, with space beside or above it when the proportions differ.",
-				"Play across the joins to review the sequence. Export uses the project frame for the combined video."
+			]), HelpSection("Mix landscape and portrait video", [
+				"Append landscape and portrait clips to the same video track. Different resolutions can share that track, and Magnetic keeps later clips together as you edit when it is on.",
+				"Clips fit proportionally inside the project's chosen frame, leaving space beside or above the picture when the proportions differ. With Same as Media, the first video placed on the timeline sets the project's resolution and frame rate."
 			]), HelpSection("Help and app settings", [
 				"From any project tab, open Project Actions and choose Help or Trimatillo Settings. Trimatillo Settings changes app-wide preferences, including appearance, timecode, and Direct Touch scrubbing."
-			]), HelpSection("Change app preferences", numbered: true, [
-				"Open Trimatillo Settings. Choose Appearance or Control Color to change how the interface looks, or Timecode or Direct Touch Scrubbing to change editing preferences.",
-				"Open the menu beside the setting name and choose a value. A checkmark identifies the current choice. Choosing a value updates the setting and saves your preference.",
-				"Dismiss the menu without choosing a value to keep the current setting."
 			]), HelpSection("Mute while scrubbing", numbered: true, [
 				"Open Trimatillo Settings and find Editing.",
 				"Turn on Mute While Scrubbing to move through the Cutting Board or project timeline without scrub audio. The playhead and video preview continue to update.",
@@ -281,11 +259,11 @@ private enum HelpTopic: String, CaseIterable {
 				"Expand the Project Media heading. Choose Import Media above the source list. Choose Photo Library for photos, Video Library for videos, or Files for images, video, and audio.",
 				"Select images or video clips in the order you want to import them. Choose Preview Image or Preview Images in Photo Library, or Preview Clip or Preview Clips in Video Library.",
 				"With VoiceOver, adjust the Image Preview or Clip Preview page control to move between your selections. You can also swipe horizontally between pages. Magic Tap plays or pauses the current video. Changing pages pauses playback.",
-				"Turn off Include Image or Include Clip to leave the current item out of the import. Choose Use Image or Use Images for photos, or Use Clip or Use Clips for videos, to add the included items to Project Media. VoiceOver focus moves to the first imported item.",
+				"Turn off Include Image or Include Clip to leave the current item out of the import. Choose Use Image or Use Images for photos, or Use Clip or Use Clips for videos, to add the included items to Project Media.",
 				"Choose Open Cutting Board from the source clip's accessibility actions or menu. Trim the clip or cut a marked range.",
 				"Choose Append to add the marked portion after the last clip on the selected compatible track. With fewer than two markers, Append uses the entire current edit. The status beside the placement controls shows the completed action, destination track, and number of additions during this visit. Keep the Cutting Board open to append another passage.",
 				"Primary Audio Track includes the linked sound from Primary Video. The linked clip follows the video through trims, splits, moves, and removal. Use Track Effects on Primary Audio Track to adjust its volume.",
-				"Choose a timeline clip to jump to its start or end, remove it, or reopen its Cutting Board. Choose Save Changes to update that placement. Closing the Cutting Board returns VoiceOver to the clip you opened.",
+				"Choose a timeline clip to jump to its start or end, remove it, or reopen its Cutting Board. Choose Save Changes to update that placement. Close the Cutting Board to return to the Editor.",
 				"Use the Undo menu to undo or redo a project change."
 			]), HelpSection("Preview and apply track effects", numbered: true, [
 				"Open the track heading in Editor and choose Track Effects. Move the playhead to the passage you want to hear and choose Play. Magic Tap also plays or pauses the preview.",
@@ -354,7 +332,7 @@ private enum HelpTopic: String, CaseIterable {
 			]), HelpSection("Edit selected clips", numbered: true, [
 				"Choose Select Clip in each clip's accessibility actions or menu. Selected clips form a group on that track. Choose Deselect Clip to remove a clip from the group.",
 				"Choose Shift Clip to move one clip, or Shift Clips on a selected clip to move the group. Choose Earlier or Later, enter Seconds, then choose Shift.",
-				"Choose Open Clips Cutting Board on a selected clip. The selected clips play consecutively for editing. Use the Cutting Board playback commands, markers, trimming, and Direct Touch gestures to edit the group. Command-U saves the changes. Closing returns VoiceOver to the clip that opened the board, or to the track heading if that clip was removed.",
+				"Choose Open Clips Cutting Board on a selected clip. The selected clips play consecutively for editing. Use the Cutting Board playback commands, markers, trimming, and Direct Touch gestures to edit the group. Command-U saves the changes. Close the Cutting Board to return to the Editor.",
 				"Choose Quick Fade or Compositing from Effects to apply settings to the selected clips. Save Changes applies your edits to the project. Linked audio follows the video, and a magnetic track moves later clips to close the removed time.",
 				"Choose Remove Clips from Track on a selected clip to remove the group. Undo restores the group together."
 			]), Self.projectExport, HelpSection("Reopen and reconnect", numbered: true, [
@@ -372,10 +350,7 @@ private enum HelpTopic: String, CaseIterable {
 				"Check the project name and size in the alert, then choose Delete Project. This removes the edits and files saved inside that project. Original clips referenced from Photos or Files and exports saved elsewhere stay in their chosen locations."
 			])]
 		case .first:
-			[HelpSection("Welcome screen animation", numbered: true, [
-				"To show a still logo instead of the spinning tomato, open the Settings app and choose Accessibility, then Motion.",
-				"Turn on Reduce Motion. Trimatillo shows the static logo on its welcome screen."
-			]), HelpSection("Open a clip and trim its ends", numbered: true, [
+			[HelpSection("Open a clip and trim its ends", numbered: true, [
 				"Choose Trim a Clip. Choose Photo Library for a video or Files for an audio or video clip. Select your clip. For a Photo Library video, choose Use Clip in Clip Preview to open the Cutting Board.",
 				"Choose Play. Pause where you want the clip to begin. Use Step Back or Step Forward to fine-tune the starting position.",
 				"Open Edit Actions and choose Trim Head to Playhead. The clip now starts at the position you chose.",
