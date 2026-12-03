@@ -764,7 +764,7 @@ private struct ScrubAudioWindow {
 		var currentName = ""
 		do {
 			for track in project.tracks {
-				var videoOutput: AVMutableCompositionTrack?
+				var videoOutputs: [AVMutableCompositionTrack] = []
 				var audioOutputs: [Float: AVMutableCompositionTrack] = [:]
 				for clip in project.clips(on: track) {
 					try Task.checkCancellation()
@@ -816,7 +816,7 @@ private struct ScrubAudioWindow {
 						let renderedGain = project.trackEffects?[channel]?.loudness.flatMap { measurement?.gain(for: $0) } ?? clipGain
 						let clipMix = clip.audioMix ?? .neutral
 						let clipHasTransitions = !project.transitions(for: clip, channel: type == .audio ? channel : track.id).isEmpty
-						let existing = clipHasTransitions || type == .audio && clipMix != .neutral ? nil : (type == .audio ? (audition != nil ? nil : audioOutputs[renderedGain]) : videoOutput)
+						let existing = clipHasTransitions || type == .audio && clipMix != .neutral ? nil : (type == .audio ? (audition != nil ? nil : audioOutputs[renderedGain]) : ProjectVideoTracks.reusableTrack(for: input, in: composition, ownedTracks: videoOutputs, at: clip.start.time))
 						let output: AVMutableCompositionTrack
 						if let existing { output = existing }
 						else {
@@ -827,7 +827,7 @@ private struct ScrubAudioWindow {
 							if type == .audio {
 								if !clipHasTransitions, clipMix == .neutral { audioOutputs[renderedGain] = output }
 								builtOutputs.append(MixOutput(id: output.trackID, channel: channel, video: channel == track.id ? nil : track.id, clipGain: clipGain, clipMix: clipMix, envelopes: project.audioEnvelopes(for: clip, channel: channel), auditionClip: audition != nil ? clip.id : nil, measurement: measurement))
-							} else if !clipHasTransitions { videoOutput = output }
+							} else if !clipHasTransitions { videoOutputs.append(output) }
 						}
 						let available = try await input.load(.timeRange)
 						let transitionMedia = project.transitionMedia(for: clip, channel: type == .audio ? channel : track.id)

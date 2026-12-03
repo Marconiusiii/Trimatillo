@@ -116,6 +116,10 @@ private enum HelpTopic: String, CaseIterable {
 				"Open Typography to change font, bold, Font Size in points, or line spacing. Layout controls text position, safe margin, and width.",
 				"Choose Append, Insert at Playhead, Overwrite at Playhead, or New Track at Playhead. Enter a track name when creating a new track. Choose Preview to play the result in the project before adding it.",
 				"Enable Shift Other Tracks to move later clips, captions, and descriptions on other tracks by the generator's duration. Entries beginning before the placement time stay where they are. Leave it off to change only the destination track and its linked audio."
+			]), HelpSection("Choose generator options", numbered: true, [
+				"Open the menu beside Generator, Preset, Font, Placement, or Direction. The checkmark identifies the current choice.",
+				"Choose an option to update the control, or dismiss the menu to keep the current choice. Text Position, Position, Blend Mode, and Sizing use the same selection menus.",
+				"For a color, open its color control, then open Preset Color and choose a color. Choose Done to apply it or Cancel to return without applying it."
 			]), HelpSection("Add photos and graphics", numbered: true, [
 				"Choose Import Media in Project Media, then select a photo from Photo Library or a JPEG, PNG, or HEIF image from Files.",
 				"Open Cutting Board from the source image's accessibility actions or menu. The Image Cutting Board shows a preview and controls for creating a timed video clip. Set Duration in Seconds; it starts at five seconds, or uses the project's marked In and Out range at import.",
@@ -243,6 +247,11 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Same as Media to use the size and frame rate of the first video you place on the timeline. To set your own, choose a resolution and enter a frame rate.",
 				"Choose Custom to enter a width and height. With Lock Aspect Ratio on, changing one dimension adjusts the other.",
 				"To set a length to aim for, turn on Use Set Project Duration and enter the Duration in Seconds. Clips can extend beyond that duration."
+			]), HelpSection("Mix landscape and portrait video", numbered: true, [
+				"Import the videos into Project Media. Open the first video in the Cutting Board, make your edits, and choose Append for the destination video track.",
+				"Open each additional video and append it to that same track. Different resolutions and orientations can share the track. With Magnetic on, edits keep later clips together on that track.",
+				"The project keeps its chosen resolution and frame rate. With Same as Media, the first video placed on the timeline sets them. Each video is rotated upright and fitted proportionally inside the project frame, with space beside or above it when the proportions differ.",
+				"Play across the joins to review the sequence. Export uses the project frame for the combined video."
 			]), HelpSection("Help and app settings", [
 				"From any project tab, open Project Actions and choose Help or Trimatillo Settings. Trimatillo Settings changes app-wide preferences, including appearance, timecode, and Direct Touch scrubbing."
 			]), HelpSection("Change app preferences", numbered: true, [

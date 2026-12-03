@@ -54,9 +54,8 @@ struct GeneratorEditorView: View {
 		NavigationStack {
 			Form {
 				if !editing {
-					Picker("Generator", selection: $definition.kind) {
-						ForEach(GeneratorDefinition.Kind.allCases.filter { request.track.kind == .audio ? $0 == .silence : $0 != .silence }, id: \.self) { Text($0.rawValue).tag($0) }
-					}
+					EditorSelectionPicker("Generator", selection: $definition.kind,
+						options: GeneratorDefinition.Kind.allCases.filter { request.track.kind == .audio ? $0 == .silence : $0 != .silence })
 					TextField("", value: Binding(get: { definition.seconds }, set: { definition.seconds = ($0 * 100).rounded() / 100 }), format: .number.precision(.fractionLength(0...2))).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Duration in Seconds")
 				}
 				if definition.kind == .text { textControls }
@@ -64,10 +63,10 @@ struct GeneratorEditorView: View {
 				if definition.kind == .gradient {
 					color("Start Color", $definition.background)
 					color("End Color", $definition.secondColor)
-					Picker("Direction", selection: $definition.verticalGradient) { Text("Top to Bottom").tag(true); Text("Left to Right").tag(false) }
+					EditorSelectionPicker("Direction", selection: $definition.verticalGradient, options: [true, false], label: { $0 ? "Top to Bottom" : "Left to Right" })
 				}
 				if !editing {
-					Picker("Placement", selection: $placement) { ForEach(GeneratorPlacement.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+					EditorSelectionPicker("Placement", selection: $placement)
 					Toggle("Shift Other Tracks", isOn: $shiftOtherTracks)
 					if placement == .newTrack { TextField("", text: $trackName).focused($typing).editorFieldLabel("Track Name") }
 				}
@@ -111,13 +110,11 @@ struct GeneratorEditorView: View {
 	private var valid: Bool { definition.isValid && (definition.kind != .text || !definition.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && (editing || placement != .newTrack || !trackName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
 
 	@ViewBuilder private var textControls: some View {
-		Picker("Preset", selection: Binding(get: { definition.preset }, set: { definition.apply($0) })) {
-			ForEach(GeneratorDefinition.Preset.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-		}
+		EditorSelectionPicker("Preset", selection: Binding(get: { definition.preset }, set: { definition.apply($0) }))
 		TextField("", text: $definition.text, axis: .vertical).focused($typing).editorFieldLabel("Text")
 		if [.subtitle, .name].contains(definition.preset) { TextField("", text: $definition.subheading, axis: .vertical).focused($typing).editorFieldLabel(definition.preset == .name ? "Role" : "Subheading") }
 		DisclosureGroup("Typography") {
-			Picker("Font", selection: $definition.font) { ForEach(GeneratorDefinition.Font.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+			EditorSelectionPicker("Font", selection: $definition.font)
 			Toggle("Bold", isOn: $definition.bold)
 			GeneratorSlider("Font Size", value: Binding(get: { definition.effectiveFontPoints.rounded() }, set: { definition.fontPoints = $0.rounded() }), range: 1...max(512, (Double(definition.picture.height) * 0.3).rounded(.up)), unit: " points", step: 1)
 			GeneratorSlider("Line Spacing", value: $definition.lineSpacing, range: 0.5...3, unit: "x", fraction: 1)
@@ -493,12 +490,8 @@ private struct GeneratorColorEditor: View {
 		NavigationStack {
 			Form {
 				HStack {
-					Picker("Preset Color", selection: $choice) {
-						ForEach(GeneratorNamedColor.allCases.filter { $0 != .custom }, id: \.self) { preset in
-							Text(preset.rawValue).tag(preset)
-						}
-					}
-					.pickerStyle(.menu)
+					EditorSelectionPicker("Preset Color", selection: $choice,
+						options: GeneratorNamedColor.allCases.filter { $0 != .custom })
 					.disabled(custom)
 					RoundedRectangle(cornerRadius: 3)
 						.fill(Color(cgColor: (choice.color ?? .black).cg))
