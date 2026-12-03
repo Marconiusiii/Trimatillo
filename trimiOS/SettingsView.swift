@@ -7,12 +7,9 @@ struct SettingsView: View {
 	var openProjectIDs: Set<UUID> = []
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.openURL) private var openURL
-	@AppStorage("appearance", store: EditorPreferences.shared) private var appearance = EditorAppearance.system
 	@AppStorage("showAudioWaveforms", store: EditorPreferences.shared) private var showAudioWaveforms = false
 	@AppStorage("shakeToUndo", store: EditorPreferences.shared) private var shake = true
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
-	@AppStorage("timecodeFormat", store: EditorPreferences.shared) private var format = TimecodeFormat.milliseconds
-	@AppStorage("directTouchScrubbing", store: EditorPreferences.shared) private var scrubbing = DirectTouchScrubbing.absolute
 	@AppStorage("muteWhileScrubbing", store: EditorPreferences.shared) private var muteWhileScrubbing = false
 	@State private var composing = false
 	@State private var mailFailed = false
@@ -29,24 +26,14 @@ struct SettingsView: View {
 		NavigationStack {
 			Form {
 				Section {
-					Picker("Appearance", selection: $appearance) {
-						ForEach(EditorAppearance.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-					}
-					.tint(color.accent)
-					Picker("Control Color", selection: $color) {
-						ForEach(ControlColor.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-					}
-					.tint(color.accent)
+					SettingsPreferencePicker("Appearance", key: "appearance", defaultValue: EditorAppearance.system)
+					SettingsPreferencePicker("Control Color", key: "controlColor", defaultValue: ControlColor.teal)
 					Toggle("Show Audio Waveforms", isOn: $showAudioWaveforms)
 					.tint(color.accent)
 				} header: { heading("Appearance") }
 				Section {
-					Picker("Timecode", selection: $format) {
-						ForEach(TimecodeFormat.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-					}
-					Picker("Direct Touch Scrubbing", selection: $scrubbing) {
-						ForEach(DirectTouchScrubbing.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-					}
+					SettingsPreferencePicker("Timecode", key: "timecodeFormat", defaultValue: TimecodeFormat.milliseconds)
+					SettingsPreferencePicker("Direct Touch Scrubbing", key: "directTouchScrubbing", defaultValue: DirectTouchScrubbing.absolute)
 					Toggle("Mute While Scrubbing", isOn: $muteWhileScrubbing)
 					Toggle("Shake to Undo", isOn: $shake)
 				} header: { heading("Editing") }
@@ -156,6 +143,28 @@ struct SettingsView: View {
 		case .unverified: notice = "The App Store could not verify this purchase. Check your purchase history."
 		case .failed: notice = "Could not complete the purchase. Check your App Store account and try again."
 		}
+	}
+}
+
+// Each preference row owns its stored selection independently of support and sheet state.
+private struct SettingsPreferencePicker<Selection: RawRepresentable & CaseIterable & Hashable>: View where Selection.RawValue == String {
+	let title: String
+	@AppStorage private var selection: Selection
+	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
+
+	init(_ title: String, key: String, defaultValue: Selection) {
+		self.title = title
+		_selection = AppStorage(wrappedValue: defaultValue, key, store: EditorPreferences.shared)
+	}
+
+	var body: some View {
+		Picker(title, selection: $selection) {
+			ForEach(Array(Selection.allCases), id: \.self) { option in
+				Text(option.rawValue).tag(option)
+			}
+		}
+		.pickerStyle(.menu)
+		.tint(color.accent)
 	}
 }
 

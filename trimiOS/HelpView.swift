@@ -120,7 +120,7 @@ private enum HelpTopic: String, CaseIterable {
 				"Choose Import Media in Project Media, then select a photo from Photo Library or a JPEG, PNG, or HEIF image from Files.",
 				"Open Cutting Board from the source image's accessibility actions or menu. The Image Cutting Board shows a preview and controls for creating a timed video clip. Set Duration in Seconds; it starts at five seconds, or uses the project's marked In and Out range at import.",
 				"If the project has no video settings yet, choose its Resolution and Frames per Second in Project Video Settings, then select Use Settings.",
-				"Choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. Parts outside the frame are cropped.",
+				"Open Sizing and choose Fit to show the whole image, Fill to cover the project frame, or Original Size to use the image's pixel dimensions. The picker displays the selected method. Parts outside the frame are cropped.",
 				"Choose Center, an edge, or a corner with Position. Scale resizes the image around its center. Horizontal Offset and Vertical Offset move it across the frame. Transparent margins count as part of the image.",
 				"Leave Transparent Background on to layer the image over footage. Turn it off and choose Background Color to fill the frame behind the image, including transparent areas. Opacity adjusts the whole image clip; Blend Mode combines it with the tracks below.",
 				"Adjust Scale from 0% to 400%. 100% keeps the size established by Fit, Fill, or Original Size. Smaller values shrink the image toward its center; 0% makes it invisible. Scaling keeps the center in place and recalculates the offsets.",
@@ -149,6 +149,7 @@ private enum HelpTopic: String, CaseIterable {
 			]), HelpSection("Layer clips", numbered: true, [
 				"Place the title or other visual clip on a video track above the footage. Open the timeline clip in the Cutting Board, then choose Edit Actions and Compositing.",
 				"Opacity controls how much of the clip is visible. Blend Mode combines its colors with the tracks below. Scale changes the clip size; Position and the horizontal and vertical offsets place it within the project frame.",
+				"Open the Position or Blend Mode picker and choose a value. The picker displays the selection and applies it to the clip.",
 				"Choose Preview to play the project with these settings. Compositing applies to this timeline clip. Reset Compositing restores full opacity, normal blending, original size, and centered position.",
 				"For transparent titles, enable Transparent Background in Edit Generator. Background colors and text panels remain editable there. Project export includes the generated clips and their compositing settings."
 			])]
@@ -244,6 +245,10 @@ private enum HelpTopic: String, CaseIterable {
 				"To set a length to aim for, turn on Use Set Project Duration and enter the Duration in Seconds. Clips can extend beyond that duration."
 			]), HelpSection("Help and app settings", [
 				"From any project tab, open Project Actions and choose Help or Trimatillo Settings. Trimatillo Settings changes app-wide preferences, including appearance, timecode, and Direct Touch scrubbing."
+			]), HelpSection("Change app preferences", numbered: true, [
+				"Open Trimatillo Settings. Choose Appearance or Control Color to change how the interface looks, or Timecode or Direct Touch Scrubbing to change editing preferences.",
+				"Open the picker and choose a value. The picker displays the selected value and saves your preference.",
+				"Dismiss the menu without choosing a value to keep the current setting."
 			]), HelpSection("Mute while scrubbing", numbered: true, [
 				"Open Trimatillo Settings and find Editing.",
 				"Turn on Mute While Scrubbing to move through the Cutting Board or project timeline without scrub audio. The playhead and video preview continue to update.",
