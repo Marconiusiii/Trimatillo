@@ -351,7 +351,10 @@ private enum HelpTopic: String, CaseIterable {
 				"Check the project name and size in the alert, then choose Delete Project. This removes the edits and files saved inside that project. Original clips referenced from Photos or Files and exports saved elsewhere stay in their chosen locations."
 			])]
 		case .first:
-			[HelpSection("Open a clip and trim its ends", numbered: true, [
+			[HelpSection("Welcome screen animation", numbered: true, [
+				"To show a still logo instead of the spinning tomato, open the Settings app and choose Accessibility, then Motion.",
+				"Turn on Reduce Motion. Trimatillo shows the static logo on its welcome screen."
+			]), HelpSection("Open a clip and trim its ends", numbered: true, [
 				"Choose Trim a Clip. Choose Photo Library for a video or Files for an audio or video clip. Select your clip. For a Photo Library video, choose Use Clip in Clip Preview to open the Cutting Board.",
 				"Choose Play. Pause where you want the clip to begin. Use Step Back or Step Forward to fine-tune the starting position.",
 				"Open Edit Actions and choose Trim Head to Playhead. The clip now starts at the position you chose.",

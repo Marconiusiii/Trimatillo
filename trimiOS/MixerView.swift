@@ -13,7 +13,7 @@ struct MixerView: View {
 	let apply: (EditingProject, String, Bool) -> Void
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Environment(\.dynamicTypeSize) private var textSize
-	@ScaledMetric(relativeTo: .body) private var inlineChooserWidth: CGFloat = 190
+	@ScaledMetric(relativeTo: .body) private var inlineChooserWidth: CGFloat = 300
 
 	private var channel: MixerChannel {
 		project.mixerChannels.first { $0.id == selection } ?? MixerChannel(id: TimelineTrack.primaryAudio.id, title: TimelineTrack.primaryAudio.title)

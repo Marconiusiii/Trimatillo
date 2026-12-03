@@ -272,7 +272,7 @@ struct CaptionerView: View {
 
 	var body: some View {
 		Button("New Caption", action: newCaption)
-			.buttonStyle(EditorButtonStyle())
+			.editorPrimaryAction()
 			.disabled(!playback.ready)
 			.accessibilityFocused(focus, equals: "newCaption")
 		Section {

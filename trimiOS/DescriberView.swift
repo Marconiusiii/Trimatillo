@@ -101,7 +101,7 @@ struct DescriberView: View {
 			Button("OK") {}
 		} message: { Text(error ?? "") }
 		Button("New Description") { open(nil) }
-			.buttonStyle(EditorButtonStyle())
+			.editorPrimaryAction()
 			.accessibilityFocused(focus, equals: "newDescription")
 		TimelineView(.animation(paused: transitionStart == nil || reduceMotion)) { frame in
 			let elapsed = transitionStart.map { max(0, frame.date.timeIntervalSince($0)) } ?? 2 * fadeDuration

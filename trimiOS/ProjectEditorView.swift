@@ -156,6 +156,8 @@ struct ProjectEditorView: View {
 	@State private var placementFocus: String?
 	@State private var placementNeedsRebuild = false
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.verticalSizeClass) private var verticalSizeClass
+	@Environment(\.dynamicTypeSize) private var textSize
 	@AppStorage("timecodeFormat", store: EditorPreferences.shared) private var format = TimecodeFormat.milliseconds
 	@AppStorage("showAudioWaveforms", store: EditorPreferences.shared) private var showAudioWaveforms = false
 	@AccessibilityFocusState private var focus: String?
@@ -209,6 +211,9 @@ struct ProjectEditorView: View {
 				withAnimation(nil) { timelineOpacity = 1 }
 			}
 		}
+		.alert("Project", isPresented: Binding(get: { trackForMove == nil && !directTouch && error != nil }, set: { if !$0 { error = nil } })) {
+			Button("OK") { error = nil }
+		} message: { Text(error ?? "") }
 		.onChange(of: soloTracks) { playback.updateMix(project, solo: soloTracks) }
 		.onChange(of: playback.ready) { if playback.ready { playback.updateMix(project, solo: soloTracks) } }
 		.onChange(of: tool) { previous, _ in
@@ -426,9 +431,6 @@ struct ProjectEditorView: View {
 			.sheet(isPresented: $jumping, onDismiss: { focus = "jump" }) {
 				ProjectJumpSheet(format: format, frame: project.frame) { playback.seek($0) }
 			}
-			.alert("Project", isPresented: Binding(get: { trackForMove == nil && !directTouch && error != nil }, set: { if !$0 { error = nil } })) {
-				Button("OK") { error = nil }
-			} message: { Text(error ?? "") }
 		}
 		.onChange(of: dragging) { _, ids in if ids.isEmpty { dropAnchor = nil } }
 	}
@@ -443,7 +445,7 @@ struct ProjectEditorView: View {
 					preview.frame(width: geometry.size.width * 0.45)
 				}
 				ScrollView {
-					VStack(alignment: .leading, spacing: 0) {
+					VStack(alignment: .leading, spacing: 12) {
 						if hasPreview && !wide {
 							preview.frame(maxWidth: .infinity)
 								.frame(height: min(geometry.size.height * 0.4, geometry.size.width / pictureAspect))
@@ -457,7 +459,7 @@ struct ProjectEditorView: View {
 							else if tool == .voicer {
 								transport
 								Button("Record Voice Over", action: openVoice)
-									.buttonStyle(EditorButtonStyle()).accessibilityFocused($focus, equals: "recordVoice")
+									.editorPrimaryAction().accessibilityFocused($focus, equals: "recordVoice")
 								ForEach(project.tracks.filter { $0.isVoiceOver == true }) { track in
 									Text(track.title).font(.headline).accessibilityAddTraits(.isHeader)
 									ForEach(project.clips(on: track)) { clip in
@@ -480,7 +482,8 @@ struct ProjectEditorView: View {
 					}
 					.frame(maxWidth: .infinity, alignment: .leading)
 				}
-				.contentMargins(.all, 0, for: .scrollContent)
+				.contentMargins(.horizontal, 16, for: .scrollContent)
+				.contentMargins(.vertical, 12, for: .scrollContent)
 			}
 		}
 		.accessibilityAction(.magicTap) { playback.toggle() }
@@ -587,7 +590,8 @@ struct ProjectEditorView: View {
 				.editorTouchRow(alignment: .leading)
 				.accessibilityAddTraits(.isHeader)
 		}
-		.padding(.vertical, 8)
+		.padding(12)
+		.background(EditorTheme.surface, in: RoundedRectangle(cornerRadius: 12))
 		let markerActions = [EditorMenuAction("Add Marker") { addProjectMarker(.marker) }, EditorMenuAction("Add Chapter") { addProjectMarker(.chapter) }]
 		Menu { EditorMenuAction.buttons(markerActions) } label: { Text("Markers").editorTouchRow(alignment: .leading) }
 		.editorMenuActions("Markers", markerActions)
@@ -859,23 +863,27 @@ struct ProjectEditorView: View {
 			}
 			.disabled(!playback.ready)
 			.fixedSize(horizontal: false, vertical: true)
-			EditorCommandRow {
-				markerButton(true)
-				Button("Jump to Time", action: openJump)
-					.accessibilityFocused($focus, equals: "jump")
-					.disabled(!playback.ready)
-				markerButton(false)
+			let commandLayout = verticalSizeClass == .compact && !textSize.isAccessibilitySize
+				? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 4))
+			commandLayout {
+				EditorCommandRow {
+					markerButton(true)
+					Button("Jump to Time", action: openJump)
+						.accessibilityFocused($focus, equals: "jump")
+						.disabled(!playback.ready)
+					markerButton(false)
+				}
+				.buttonStyle(EditorButtonStyle())
+				.fixedSize(horizontal: false, vertical: true)
+				Menu {
+					Button("Undo") { history(back: true) }.disabled(undo.isEmpty)
+					Button("Redo") { history(back: false) }.disabled(redo.isEmpty)
+				} label: { Text("Undo") }
+				.editorMenuActions("Undo", historyActions)
+				.disabled(undo.isEmpty && redo.isEmpty)
+				.buttonStyle(EditorButtonStyle())
+				.fixedSize(horizontal: false, vertical: true)
 			}
-			.buttonStyle(EditorButtonStyle())
-			.fixedSize(horizontal: false, vertical: true)
-			Menu {
-				Button("Undo") { history(back: true) }.disabled(undo.isEmpty)
-				Button("Redo") { history(back: false) }.disabled(redo.isEmpty)
-			} label: { Text("Undo") }
-			.editorMenuActions("Undo", historyActions)
-			.disabled(undo.isEmpty && redo.isEmpty)
-			.buttonStyle(EditorButtonStyle())
-			.fixedSize(horizontal: false, vertical: true)
 		}
 	}
 

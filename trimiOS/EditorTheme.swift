@@ -208,9 +208,22 @@ extension View {
 			.contentShape(Rectangle())
 	}
 
+	func editorPrimaryAction() -> some View {
+		modifier(EditorPrimaryAction())
+	}
+
 	func editorListMargins() -> some View {
-		contentMargins(.all, 0, for: .scrollContent)
-			.listSectionSpacing(0)
+		contentMargins(.horizontal, 16, for: .scrollContent)
+			.contentMargins(.vertical, 12, for: .scrollContent)
+			.listSectionSpacing(12)
+	}
+}
+
+private struct EditorPrimaryAction: ViewModifier {
+	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
+
+	func body(content: Content) -> some View {
+		content.buttonStyle(.borderedProminent).controlSize(.large).tint(color.fill)
 	}
 }
 
@@ -230,10 +243,9 @@ struct EditorButtonStyle: ButtonStyle {
 	}
 
 	func makeBody(configuration: Configuration) -> some View {
-		let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+		let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 		let pressed = configuration.isPressed
-		let top = pressed ? EditorTheme.faceBottom : EditorTheme.faceTop
-		let bottom = pressed ? EditorTheme.pressedBottom : EditorTheme.faceBottom
+		let face = pressed ? EditorTheme.pressedBottom : EditorTheme.surface
 		VStack(spacing: 0) {
 			Group {
 				if square {
@@ -250,15 +262,9 @@ struct EditorButtonStyle: ButtonStyle {
 				}
 			}
 			.foregroundStyle(enabled ? color.accent : EditorTheme.disabledInk)
-			.background(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom), in: shape)
+			.background(face, in: shape)
 			.overlay {
-				shape.inset(by: contrast == .increased ? 2 : 1)
-					.strokeBorder(LinearGradient(colors: [.white.opacity(pressed ? 0.02 : 0.06), .black.opacity(0.04)],
-						startPoint: .top, endPoint: .bottom), lineWidth: 1)
-					.allowsHitTesting(false)
-			}
-			.overlay {
-				shape.strokeBorder(EditorTheme.controlOutline, style: StrokeStyle(lineWidth: contrast == .increased ? 2 : 1, dash: enabled ? [] : [3, 2]))
+				shape.strokeBorder(EditorTheme.controlOutline.opacity(contrast == .increased ? 1 : enabled ? 0.65 : 0.25), lineWidth: contrast == .increased ? 2 : 1)
 					.allowsHitTesting(false)
 			}
 			if reservesBadgeSpace || badge != nil {

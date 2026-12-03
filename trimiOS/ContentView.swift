@@ -40,7 +40,7 @@ struct ContentView: View {
 			} else if let session {
 				CuttingBoardKeyboard(session: session, close: close).id(ObjectIdentifier(session))
 			} else {
-				WelcomeView {
+				WelcomeView(animate: launcher == nil && !showingHelp && !showingSettings && !pickingFile && !pickingPhoto && !choosingIncoming && failure == nil) {
 					ClipSourceMenu(title: "Trim a Clip", choose: present)
 						.buttonStyle(.borderedProminent)
 						.tint(color.fill)
@@ -58,6 +58,7 @@ struct ContentView: View {
 						}
 					ForEach([ProjectLauncher.create, .open], id: \.self) { mode in
 						Button { projectTrigger = mode; launcher = mode } label: { Text(mode.rawValue).editorTouchRow() }
+							.buttonStyle(.bordered)
 							.accessibilityFocused($projectFocus, equals: mode)
 					}
 					Button { showingHelp = true } label: { Text("Help").editorTouchRow() }
@@ -213,6 +214,7 @@ private struct ClipSourceMenu: View {
 }
 
 private struct WelcomeView<Actions: View>: View {
+	let animate: Bool
 	@ViewBuilder let actions: () -> Actions
 
 	var body: some View {
@@ -223,22 +225,21 @@ private struct WelcomeView<Actions: View>: View {
 	}
 
 	private var welcomeContent: some View {
-		VStack(spacing: 0) {
-			VStack {
-				Image(decorative: "AppIcon60x60")
-					.resizable()
-					.scaledToFit()
-					.frame(width: 104, height: 104)
+		VStack(spacing: 24) {
+			VStack(spacing: 16) {
+				WelcomeLogo(animate: animate)
+					.frame(width: 96, height: 96)
+					.accessibilityHidden(true)
 				Text("Welcome to Trimatillo")
 					.font(.largeTitle.weight(.semibold))
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityAddTraits(.isHeader)
 			}
-			.frame(maxWidth: .infinity, maxHeight: .infinity)
-			.padding(.vertical)
-			.contentShape(Rectangle())
-			.accessibilityElement(children: .combine)
-			.accessibilityAddTraits(.isHeader)
-			actions()
+			VStack(spacing: 8) { actions() }
 		}
+		.frame(maxWidth: 440)
+		.padding(24)
+		.frame(maxWidth: .infinity)
 		.multilineTextAlignment(.center)
 	}
 }
