@@ -935,7 +935,7 @@ struct ProjectEditorView: View {
 			if let row = rows.first(where: { $0.start == playback.position }) ?? rows.first(where: { $0.end == playback.position }) { editEntry(row) }
 		} : nil
 		return ProjectTouchSurface(playhead: playback.playhead, playback: playback, formatTime: time, transitions: tool == .editor ? { openTransition(quick: false) } : nil, duration: project.duration,
-					captioning: tool == .captioner, editDescription: edit, trackName: touchTrackName, mode: scrubMode, close: { directTouch = false }, swipe: projectSwipe)
+					captioning: tool == .captioner, editDescription: edit, trackName: touchTrackName, mode: scrubMode, close: { directTouch = false }, swipe: projectSwipe, markIn: project.markIn?.time, markOut: project.markOut?.time, visualRate: playback.transport.shuttleRate != 0 ? playback.transport.shuttleRate : (playback.transport.playing ? 1 : 0))
 	}
 
 	private var directTouchContents: some View {
@@ -2946,6 +2946,10 @@ struct ProjectTouchSurface: UIViewRepresentable {
 	let close: () -> Void
 	let swipe: (Int, UISwipeGestureRecognizer.Direction) -> Void
 	var clipEditing = false
+	var markIn: CMTime?
+	var markOut: CMTime?
+	var visualRate: Double = 0
+	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 
 	func makeUIView(context: Context) -> Surface {
 		let view = Surface()
@@ -2956,6 +2960,7 @@ struct ProjectTouchSurface: UIViewRepresentable {
 		view.backgroundColor = UIColor(EditorTheme.surface)
 		configureProjectPreview(view.video)
 		view.layer.addSublayer(view.cursor)
+		view.addSubview(view.visualStatus)
 		return view
 	}
 
@@ -2976,6 +2981,7 @@ struct ProjectTouchSurface: UIViewRepresentable {
 		override class var layerClass: AnyClass { AVPlayerLayer.self }
 		var video: AVPlayerLayer { layer as! AVPlayerLayer }
 		let cursor = CALayer()
+		let visualStatus = DirectTouchVisualStatus()
 		var control: ProjectTouchSurface?
 		private var origin: CMTime = .zero
 		private var startX: CGFloat = 0
@@ -2984,6 +2990,10 @@ struct ProjectTouchSurface: UIViewRepresentable {
 		override func layoutSubviews() {
 			super.layoutSubviews()
 			guard let control else { return }
+			visualStatus.update(name: control.trackName, position: control.playhead.position, duration: control.duration,
+				markIn: control.markIn, markOut: control.markOut, rate: control.visualRate,
+				color: control.color, format: control.formatTime)
+			visualStatus.place(in: bounds)
 			let fraction = control.duration > .zero ? control.playhead.position.seconds / control.duration.seconds : 0
 			CATransaction.begin()
 			CATransaction.setDisableActions(true)

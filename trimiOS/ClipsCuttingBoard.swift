@@ -225,7 +225,7 @@ struct ClipsCuttingBoardView: View {
 			NavigationStack {
 				ProjectTouchSurface(playhead: playback.playhead, playback: playback, formatTime: time, transitions: nil,
 					duration: preview.duration, captioning: false, editDescription: openJoin, trackName: "Clips Cutting Board", mode: scrubMode,
-					close: { direct = false }, swipe: swipe, clipEditing: true)
+					close: { direct = false }, swipe: swipe, clipEditing: true, markIn: markIn, markOut: markOut, visualRate: playback.transport.shuttleRate != 0 ? playback.transport.shuttleRate : (playback.transport.playing ? 1 : 0))
 				.toolbar {
 					ToolbarItem(placement: .cancellationAction) { Button("Close") { direct = false } }
 					ToolbarItem(placement: .principal) { Text("Clips Cutting Board").accessibilityAddTraits(.isHeader) }

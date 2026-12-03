@@ -24,7 +24,7 @@ struct CuttingBoardTouchSurface: UIViewRepresentable {
 	@AppStorage("timecodeFormat", store: EditorPreferences.shared) private var format = TimecodeFormat.milliseconds
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 	@AppStorage("directTouchScrubbing", store: EditorPreferences.shared) private var scrubbing = DirectTouchScrubbing.absolute
-	let session: CuttingBoardSession
+	@ObservedObject var session: CuttingBoardSession
 	let onClose: (() -> Void)?
 	var projectActions: BoardProjectActions?
 
@@ -110,6 +110,7 @@ final class TimelineSurface: UIView, TimelineGestureHandling {
 	private let rangeStart = CALayer()
 	private let rangeEnd = CALayer()
 	private let cursor = CALayer()
+	private let visualStatus = DirectTouchVisualStatus()
 	private var origin: CMTime = .zero
 	private let onClose: (() -> Void)?
 	var scrubbing = DirectTouchScrubbing.absolute
@@ -147,6 +148,7 @@ final class TimelineSurface: UIView, TimelineGestureHandling {
 			self?.updatePosition(at: time)
 		}
 		guard onClose != nil else { return }
+		addSubview(visualStatus)
 		installTimelineGestures(projectTimeline: false, placement: projectActions != nil, join: #selector(openJoin))
 	}
 
@@ -194,6 +196,12 @@ final class TimelineSurface: UIView, TimelineGestureHandling {
 		CATransaction.begin()
 		CATransaction.setDisableActions(true)
 		video.frame = bounds
+		if onClose != nil {
+			visualStatus.update(name: session.title, position: time ?? session.position, duration: session.duration,
+				markIn: session.state.markIn, markOut: session.state.markOut, rate: session.rate,
+				color: controlColor, format: { session.timecode($0, format: format) })
+			visualStatus.place(in: bounds)
+		}
 		func x(_ time: CMTime) -> CGFloat { bounds.width * CGFloat(time.seconds / session.duration.seconds) }
 		cursor.frame = CGRect(x: min(max(0, bounds.width - 3), x(time ?? session.position)), y: 0, width: 3, height: bounds.height)
 		if let range = session.selection {
@@ -268,4 +276,153 @@ final class TimelineSurface: UIView, TimelineGestureHandling {
 
 	@objc func toggle() { session.toggle() }
 	override func accessibilityPerformMagicTap() -> Bool { toggle(); return true }
+}
+
+// Read-only feedback inside the existing gesture surface. The parent remains
+// the sole Direct Touch accessibility element and owns all gesture recognizers.
+final class DirectTouchVisualStatus: UIView {
+	private let nameLabel = UILabel()
+	private let stateLabel = UILabel()
+	private let timeLabel = UILabel()
+	private let inLabel = UILabel()
+	private let outLabel = UILabel()
+	private let stack = UIStackView()
+	private let header = UIStackView()
+	private let markers = UIStackView()
+	private let rail = UIView()
+	private let selection = CALayer()
+	private let playhead = CALayer()
+	private let inTick = CALayer()
+	private let outTick = CALayer()
+	private var position: CGFloat = 0
+	private var inPosition: CGFloat?
+	private var outPosition: CGFloat?
+	private var color = ControlColor.teal
+	private var compact = false
+	private var currentTime = ""
+	private var totalTime = ""
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		isUserInteractionEnabled = false
+		isAccessibilityElement = false
+		accessibilityElementsHidden = true
+		layer.cornerRadius = 12
+		layer.cornerCurve = .continuous
+		layer.borderWidth = 1
+		for label in [nameLabel, stateLabel, timeLabel, inLabel, outLabel] {
+			label.adjustsFontForContentSizeCategory = false
+			label.numberOfLines = 0
+		}
+		nameLabel.font = .preferredFont(forTextStyle: .headline)
+		stateLabel.font = .preferredFont(forTextStyle: .subheadline)
+		stateLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+		nameLabel.lineBreakMode = .byTruncatingMiddle
+		nameLabel.numberOfLines = 2
+		for label in [inLabel, outLabel] { label.font = .preferredFont(forTextStyle: .caption1) }
+		header.spacing = 12
+		header.addArrangedSubview(nameLabel)
+		header.addArrangedSubview(stateLabel)
+		markers.spacing = 12
+		markers.distribution = .fillEqually
+		markers.addArrangedSubview(inLabel)
+		markers.addArrangedSubview(outLabel)
+		stack.axis = .vertical
+		stack.spacing = 8
+		for view in [header, timeLabel, rail, markers] { stack.addArrangedSubview(view) }
+		addSubview(stack)
+		stack.translatesAutoresizingMaskIntoConstraints = false
+		NSLayoutConstraint.activate([
+			stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+			stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+			stack.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+			stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+			rail.heightAnchor.constraint(equalToConstant: 10)
+		])
+		for layer in [selection, inTick, outTick, playhead] { rail.layer.addSublayer(layer) }
+		registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self, UITraitPreferredContentSizeCategory.self]) { (view: DirectTouchVisualStatus, _: UITraitCollection) in
+			view.refreshStyle()
+			view.superview?.setNeedsLayout()
+		}
+		refreshStyle()
+	}
+
+	required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+	func update(name: String, position: CMTime, duration: CMTime, markIn: CMTime?, markOut: CMTime?, rate: Double,
+		color: ControlColor, format: (CMTime) -> String) {
+		let colorChanged = self.color != color
+		self.color = color
+		nameLabel.text = name
+		stateLabel.text = rate == 0 ? "Paused" : rate == 1 ? "Playing" : (rate < 0 ? "Rewind " : "Forward ") + abs(rate).formatted() + "x"
+		currentTime = format(position)
+		totalTime = format(duration)
+		timeLabel.text = currentTime + (traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? "\nof " : " / ") + totalTime
+		inLabel.text = "In: " + (markIn.map(format) ?? "Not set")
+		outLabel.text = "Out: " + (markOut.map(format) ?? "Not set")
+		func fraction(_ time: CMTime) -> CGFloat {
+			guard duration.isNumeric, duration.seconds > 0, time.isNumeric else { return 0 }
+			return CGFloat(min(1, max(0, time.seconds / duration.seconds)))
+		}
+		self.position = fraction(position)
+		inPosition = markIn.map(fraction)
+		outPosition = markOut.map(fraction)
+		if colorChanged { refreshStyle() }
+		setNeedsLayout()
+	}
+
+	func place(in bounds: CGRect) {
+		let wide = bounds.width > bounds.height * 1.4
+		if compact != wide { compact = wide; refreshStyle() }
+		let width = min(max(0, bounds.width - 24), wide ? 360 : 560)
+		let largeText = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+		header.axis = largeText && !wide ? .vertical : .horizontal
+		stateLabel.textAlignment = header.axis == .horizontal ? .right : .left
+		nameLabel.numberOfLines = wide ? 1 : 2
+		markers.axis = width < 300 || (largeText && !wide) ? .vertical : .horizontal
+		markers.distribution = markers.axis == .horizontal ? .fillEqually : .fill
+		let height = systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+		frame = CGRect(x: wide ? bounds.minX + 12 : bounds.midX - width / 2, y: bounds.minY + 12, width: width, height: height)
+	}
+
+	private func refreshStyle() {
+		backgroundColor = UIColor(EditorTheme.surface)
+		layer.borderColor = UIColor(EditorTheme.controlOutline).resolvedColor(with: traitCollection).withAlphaComponent(traitCollection.accessibilityContrast == .high ? 1 : 0.35).cgColor
+		nameLabel.textColor = .label
+		stateLabel.textColor = UIColor(color.accent)
+		timeLabel.textColor = .label
+		inLabel.textColor = .label
+		outLabel.textColor = .label
+		// This passive HUD scales within a bounded size so the picture and gesture
+		// workspace remain visible, including in compact landscape layouts.
+		func scaled(_ style: UIFont.TextStyle, size: CGFloat, maximum: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+			UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: maximum, compatibleWith: traitCollection)
+		}
+		nameLabel.font = scaled(.headline, size: 17, maximum: compact ? 24 : 28, weight: .semibold)
+		stateLabel.font = scaled(.subheadline, size: 15, maximum: compact ? 20 : 24)
+		for label in [inLabel, outLabel] { label.font = scaled(.caption1, size: 12, maximum: compact ? 18 : 22) }
+		let font = scaled(.body, size: 17, maximum: compact ? 22 : 26, weight: .medium)
+		timeLabel.font = .monospacedDigitSystemFont(ofSize: font.pointSize, weight: .medium)
+		timeLabel.text = currentTime + (traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? "\nof " : " / ") + totalTime
+		rail.backgroundColor = UIColor.separator
+		selection.backgroundColor = UIColor(color.selection).resolvedColor(with: traitCollection).cgColor
+		for tick in [inTick, outTick] { tick.backgroundColor = UIColor(color.accent).resolvedColor(with: traitCollection).cgColor }
+		playhead.backgroundColor = UIColor(EditorTheme.playhead).resolvedColor(with: traitCollection).cgColor
+	}
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		CATransaction.begin()
+		CATransaction.setDisableActions(true)
+		let width = rail.bounds.width
+		playhead.frame = CGRect(x: max(0, width - 3) * position, y: -2, width: 3, height: 14)
+		inTick.isHidden = inPosition == nil
+		outTick.isHidden = outPosition == nil
+		if let value = inPosition { inTick.frame = CGRect(x: max(0, width - 3) * value, y: 0, width: 3, height: 10) }
+		if let value = outPosition { outTick.frame = CGRect(x: max(0, width - 3) * value, y: 0, width: 3, height: 10) }
+		if let start = inPosition, let end = outPosition, end > start {
+			selection.frame = CGRect(x: width * start, y: 0, width: width * (end - start), height: 10)
+		} else { selection.frame = .zero }
+		CATransaction.commit()
+	}
 }
