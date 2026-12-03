@@ -247,7 +247,7 @@ private enum HelpTopic: String, CaseIterable {
 				"From any project tab, open Project Actions and choose Help or Trimatillo Settings. Trimatillo Settings changes app-wide preferences, including appearance, timecode, and Direct Touch scrubbing."
 			]), HelpSection("Change app preferences", numbered: true, [
 				"Open Trimatillo Settings. Choose Appearance or Control Color to change how the interface looks, or Timecode or Direct Touch Scrubbing to change editing preferences.",
-				"Open the picker and choose a value. The picker displays the selected value and saves your preference.",
+				"Open the menu beside the setting name and choose a value. A checkmark identifies the current choice. Choosing a value updates the setting and saves your preference.",
 				"Dismiss the menu without choosing a value to keep the current setting."
 			]), HelpSection("Mute while scrubbing", numbered: true, [
 				"Open Trimatillo Settings and find Editing.",
