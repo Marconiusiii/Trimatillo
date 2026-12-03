@@ -40,7 +40,7 @@ struct ContentView: View {
 			} else if let session {
 				CuttingBoardKeyboard(session: session, close: close).id(ObjectIdentifier(session))
 			} else {
-				WelcomeView(animate: launcher == nil && !showingHelp && !showingSettings && !pickingFile && !pickingPhoto && !choosingIncoming && failure == nil) {
+				WelcomeView {
 					ClipSourceMenu(title: "Trim a Clip", choose: present)
 						.buttonStyle(.borderedProminent)
 						.tint(color.fill)
@@ -212,7 +212,6 @@ private struct ClipSourceMenu: View {
 }
 
 private struct WelcomeView<Actions: View>: View {
-	let animate: Bool
 	@ViewBuilder let actions: () -> Actions
 
 	var body: some View {
@@ -225,7 +224,7 @@ private struct WelcomeView<Actions: View>: View {
 	private var welcomeContent: some View {
 		VStack(spacing: 24) {
 			VStack(spacing: 16) {
-				WelcomeLogo(animate: animate)
+				WelcomeLogo()
 					.frame(width: 96, height: 96)
 					.accessibilityHidden(true)
 				Text("Welcome to Trimatillo")
