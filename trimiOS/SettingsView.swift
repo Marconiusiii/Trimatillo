@@ -161,7 +161,7 @@ private struct SettingsPreferencePicker<Selection: RawRepresentable & CaseIterab
 	var body: some View {
 		HStack {
 			Text(title).accessibilityHidden(true)
-			Spacer(minLength: EditorSelectionMenuTokens.labelSpacing)
+			Spacer(minLength: EditorMenuTokens.labelSpacing)
 			EditorSelectionMenu(title: title, selection: $selection, options: Array(Selection.allCases), label: { $0.rawValue }, tint: color.accent)
 				.fixedSize(horizontal: false, vertical: true)
 		}

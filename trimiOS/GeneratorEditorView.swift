@@ -16,7 +16,7 @@ private enum GeneratorPlacement: String, CaseIterable {
 struct GeneratorEditorView: View {
 	let project: EditingProject
 	let request: GeneratorRequest
-	let save: (EditingProject, String) throws -> Void
+	let save: (EditingProject, String, String?) throws -> Void
 	@Environment(\.dismiss) private var dismiss
 	@State private var definition: GeneratorDefinition
 	@State private var placement = GeneratorPlacement.append
@@ -30,7 +30,7 @@ struct GeneratorEditorView: View {
 	private let sourceID = UUID()
 	private var editing: Bool { request.source != nil }
 
-	init(project: EditingProject, request: GeneratorRequest, save: @escaping (EditingProject, String) throws -> Void) {
+	init(project: EditingProject, request: GeneratorRequest, save: @escaping (EditingProject, String, String?) throws -> Void) {
 		self.project = project
 		self.request = request
 		self.save = save
@@ -97,7 +97,7 @@ struct GeneratorEditorView: View {
 				ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
 				ToolbarItem(placement: .principal) { Text(editing ? "Edit Generator" : "Add Generator").font(.headline).accessibilityAddTraits(.isHeader) }
 				ToolbarItem(placement: .confirmationAction) { Button(editing ? "Save" : "Add") {
-					do { let (next, _) = try draft(); try save(next, editing ? "Edit Generator" : "Add Generator"); dismiss() }
+					do { let (next, _) = try draft(); try save(next, editing ? "Edit Generator" : "Add Generator", editing ? nil : definition.kind.rawValue + " added"); dismiss() }
 					catch { self.error = error.localizedDescription }
 				}.disabled(!valid) }
 			}

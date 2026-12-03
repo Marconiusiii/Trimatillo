@@ -216,14 +216,11 @@ struct ProjectLauncherView: View {
 								.listRowInsets(EdgeInsets())
 						}
 						ForEach(saved ?? []) { project in
-							Button { choose(project) } label: {
-								LabeledContent(project.name, value: ProjectStorage.formatted(project.bytes)).editorTouchRow(alignment: .leading)
-							}
+							EditorMenuButton(title: project.name, actions: [
+								EditorMenuAction("Delete Project", destructive: true) { confirmDeletion(project) }
+							], subtitle: ProjectStorage.formatted(project.bytes), prominent: false, primaryAction: { choose(project) })
+								.accessibilityValue(ProjectStorage.formatted(project.bytes))
 								.accessibilityFocused($focusedProject, equals: .project(project.id))
-								.accessibilityAction(named: "Delete Project") { confirmDeletion(project) }
-								.contextMenu {
-									Button("Delete Project", role: .destructive) { confirmDeletion(project) }
-								}
 						}
 					}
 				}
@@ -290,9 +287,7 @@ struct ProjectSettingsForm: View {
 			if !videoOnly {
 				TextField("", text: $name).focused($field, equals: .name).editorFieldLabel("Project Name")
 			}
-			Picker("Resolution", selection: $resolution) {
-				ForEach(ProjectResolutionChoice.allCases.filter { !videoOnly || $0 != .sameAsMedia }) { Text($0.label).tag($0) }
-			}
+			EditorSelectionPicker("Resolution", selection: $resolution, options: ProjectResolutionChoice.allCases.filter { !videoOnly || $0 != .sameAsMedia }, label: { $0.label })
 			.onChange(of: resolution) { _, choice in
 				if let size = choice.dimensions {
 					width = String(size.width)

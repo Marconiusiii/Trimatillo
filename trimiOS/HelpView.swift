@@ -63,6 +63,7 @@ private struct HelpSection {
 private enum HelpTopic: String, CaseIterable {
 	case first = "Quick Start"
 	case touch = "Direct Touch Editing"
+	case menus = "Menus and selections"
 	case actions = "VoiceOver actions"
 	case keys = "Keyboard commands"
 	case open = "Open a clip"
@@ -78,6 +79,7 @@ private enum HelpTopic: String, CaseIterable {
 
 	var introduction: String {
 		switch self {
+		case .menus: "Use selection menus to change a value and action menus to run a command."
 		case .generators: "Create text, backgrounds, and silence, then arrange visual layers over your video."
 		case .mixer: "Adjust volume and stereo position for project tracks and individual audio clips."
 		case .voicer: "Record a voice-over take and place it at a chosen time in your project."
@@ -108,6 +110,15 @@ private enum HelpTopic: String, CaseIterable {
 
 	var sections: [HelpSection] {
 		switch self {
+		case .menus: [HelpSection("Choose a value", numbered: true, [
+			"Open a selection control, such as Resolution, Microphone, Channel Routing, or Transition. Its current value appears beside the control name and has a checkmark in the menu.",
+			"Choose an option to change the value. Dismiss the menu without choosing an option to keep the current value."
+		]), HelpSection("Run an action", numbered: true, [
+			"Open an action menu, such as Project Actions, Edit Actions, Import Media, or a timeline clip. Choose the command you want to run.",
+			"For a saved project or a transition, tap to open it. Touch and hold to show its menu. With VoiceOver, these commands are also available through the Actions rotor.",
+			"Dismiss a menu without choosing a command to return to its control. A command may open another screen, change the project, or request confirmation."
+		])]
+
 		case .generators:
 			[HelpSection("Create a clip", numbered: true, [
 				"Choose the destination track with Timeline Chooser. In Project Direct Touch, swipe right with four fingers to open Add Generator. In Editor, use the track's Add Generator accessibility action, press G, or choose Generators.",
@@ -119,6 +130,7 @@ private enum HelpTopic: String, CaseIterable {
 			]), HelpSection("Choose generator options", numbered: true, [
 				"Open the menu beside Generator, Preset, Font, Placement, or Direction. The checkmark identifies the current choice.",
 				"Choose an option to update the control, or dismiss the menu to keep the current choice. Text Position, Position, Blend Mode, and Sizing use the same selection menus.",
+				"Choose Add to place the generator and return to the Editor. VoiceOver announces the generator type followed by added when the save succeeds.",
 				"For a color, open its color control, then open Preset Color and choose a color. Choose Done to apply it or Cancel to return without applying it."
 			]), HelpSection("Add photos and graphics", numbered: true, [
 				"Choose Import Media in Project Media, then select a photo from Photo Library or a JPEG, PNG, or HEIF image from Files.",

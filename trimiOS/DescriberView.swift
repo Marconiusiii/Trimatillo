@@ -138,11 +138,8 @@ struct DescriberView: View {
 		let trackActions = [EditorMenuAction("Shift Track") {
 			shift(shiftRequest(timeline, ids: Set(project.descriptionRows(timeline).map(\.id)), title: "Shift Track"), "descriptionTrack")
 		}]
-		Menu { EditorMenuAction.buttons(trackActions) } label: {
-			Text(timeline.rawValue).font(.headline).editorTouchRow(alignment: .leading)
-		}
-		.contextMenu { EditorMenuAction.buttons(trackActions) }
-		.editorMenuActions(timeline.rawValue, trackActions)
+		EditorMenuButton(title: timeline.rawValue, actions: trackActions, prominent: false)
+		.accessibilityLabel(timeline.rawValue)
 		.accessibilityAddTraits(.isHeader)
 		.accessibilityFocused(focus, equals: "descriptionTrack")
 		ForEach(project.descriptionRows(timeline)) { row in
@@ -160,14 +157,9 @@ struct DescriberView: View {
 				EditorMenuAction("Edit " + timeline.rawValue) { open(row.id) },
 				EditorMenuAction("Delete " + timeline.rawValue) { delete(row.id) }
 			]
-			Menu { EditorMenuAction.buttons(actions) } label: {
-				VStack(alignment: .leading) {
-					Text(row.name)
-					Text(time(row.start) + " to " + time(row.end)).font(.subheadline)
-				}.editorTouchRow(alignment: .leading)
-			}
-			.contextMenu { EditorMenuAction.buttons(actions) }
-			.editorMenuActions(row.name, actions)
+			EditorMenuButton(title: row.name, actions: actions,
+				subtitle: (marked.contains(row.id) ? "Selected, " : "") + time(row.start) + " to " + time(row.end), prominent: false)
+			.accessibilityLabel(row.name)
 			.accessibilityValue((marked.contains(row.id) ? "Selected, " : "") + time(row.start) + " to " + time(row.end))
 			.focused(keyboardFocus, equals: row.id.uuidString)
 			.accessibilityFocused(focus, equals: row.id.uuidString)
@@ -402,22 +394,18 @@ struct DescriptionEntryView: View {
 		.accessibilityFocused($recordFocused)
 		.disabled(capture.phase == .preparing)
 		if !drafts.isEmpty {
-			Menu("Recover Take") {
-				ForEach(drafts, id: \.self) { url in
-					let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date.distantPast
-					Button(date.formatted(date: .abbreviated, time: .standard)) {
-						guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent) else { return }
-						do { stopPreview(); try capture.recover(id); refresh() } catch { capture.failure = error.localizedDescription }
-					}
+			EditorMenuButton(title: "Recover Take", actions: drafts.map { url in
+				let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date.distantPast
+				return EditorMenuAction(date.formatted(date: .abbreviated, time: .standard), id: url.absoluteString) {
+					guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent) else { return }
+					do { stopPreview(); try capture.recover(id); refresh() } catch { capture.failure = error.localizedDescription }
 				}
-			}.disabled(capture.phase != .idle)
+			}, prominent: false).disabled(capture.phase != .idle)
 		}
 		if let length {
 			LabeledContent("Take Length", value: time(length))
 			if length > range.duration {
-				Picker("Fit", selection: $fit) {
-					ForEach(DescriptionFit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-				}.onChange(of: fit) { stopPreview() }
+				EditorSelectionPicker("Fit", selection: $fit).onChange(of: fit) { stopPreview() }
 			}
 			previewButton("Play Take", mode: .take)
 			previewButton("Play with Primary Audio", mode: .mixed)

@@ -231,11 +231,9 @@ struct RecordingRouteSettings: View {
 	@State private var failure: String?
 	var body: some View {
 		Form {
-			Picker("Microphone", selection: $input) {
-				Text("Same as System").tag("")
-				ForEach(inputs, id: \.uid) { Text($0.portName).tag($0.uid) }
-				if !input.isEmpty && !inputs.contains(where: { $0.uid == input }) { Text("Unavailable Microphone").tag(input) }
-			}
+			EditorSelectionPicker("Microphone", selection: $input,
+				options: [""] + inputs.map(\.uid) + (!input.isEmpty && !inputs.contains(where: { $0.uid == input }) ? [input] : []),
+				label: { id in id.isEmpty ? "Same as System" : inputs.first { $0.uid == id }?.portName ?? "Unavailable Microphone" })
 			LabeledContent("Audio Output") { RecordingRoutePicker().frame(width: 48, height: 48) }
 			if let failure { Text(failure) }
 		}

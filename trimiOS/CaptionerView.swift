@@ -55,8 +55,8 @@ struct CaptionEntryView: View {
 					EditorMenuAction("Sound Description") { insert("[sound description]") },
 					EditorMenuAction("Lyrics") { insert("♪ lyrics ♪") }
 				]
-				Menu("Insert Caption Description") { EditorMenuAction.buttons(decorators) }
-				.editorMenuActions("Insert Caption Description", decorators)
+				EditorMenuButton(title: "Insert Caption Description", actions: decorators)
+				.accessibilityLabel("Insert Caption Description")
 				.accessibilityFocused($insertFocused)
 				Button(playback.transport.playing ? "Pause Selection" : "Play Selection", action: playSelection)
 				if let failure { Text(failure) }
@@ -282,15 +282,9 @@ struct CaptionerView: View {
 					EditorMenuAction("Edit Caption") { edit(cue) },
 					EditorMenuAction("Delete Caption") { delete(cue) }
 				]
-				Menu { EditorMenuAction.buttons(actions) } label: {
-					VStack(alignment: .leading) {
-						Text(cue.text)
-						Text(time(cue.start.time) + " – " + time(cue.end.time)).font(.subheadline)
-					}
-					.padding(.horizontal, 8)
-					.editorTouchRow(alignment: .leading)
-				}
-				.editorMenuActions(cue.text, actions)
+				EditorMenuButton(title: cue.text, actions: actions,
+					subtitle: time(cue.start.time) + " – " + time(cue.end.time), prominent: false)
+				.accessibilityLabel(cue.text)
 				.accessibilityValue(time(cue.start.time) + " to " + time(cue.end.time))
 				.focused(keyboardFocus, equals: cue.id.uuidString)
 				.accessibilityFocused(focus, equals: cue.id.uuidString)
@@ -310,15 +304,11 @@ struct CaptionerView: View {
 			}) {
 				CaptionFinalizationView(project: $project, save: save) { finalizedMessage = $0 }
 			}
-		Menu {
-			ForEach(CaptionExportFormat.allCases, id: \.self) { format in
-				Button(format.rawValue) { export(format) }
-			}
-		} label: {
-			Text("Export Captions").editorTouchRow()
-		}
+		EditorMenuButton(title: "Export Captions", actions: CaptionExportFormat.allCases.map { format in
+			EditorMenuAction(format.rawValue) { export(format) }
+		}, prominent: false)
 		.buttonStyle(.borderless)
-		.editorMenuActions("Export Captions", CaptionExportFormat.allCases.map { format in EditorMenuAction(format.rawValue) { export(format) } })
+		.accessibilityLabel("Export Captions")
 		.disabled(project.captions?.isEmpty != false)
 		.accessibilityFocused(focus, equals: "exportCaptions")
 		.sheet(item: $sharedFile, onDismiss: { focus.wrappedValue = "exportCaptions" }) { file in

@@ -48,7 +48,7 @@ struct ProjectMarkerSheet: View {
 		NavigationStack {
 			Form {
 				TextField("", text: $marker.title).editorFieldLabel("Name").focused($typing).submitLabel(.done).onSubmit { typing = false }
-				Picker("Type", selection: $marker.kind) { ForEach(ProjectMarkerKind.allCases) { Text($0.rawValue).tag($0) } }
+				EditorSelectionPicker("Type", selection: $marker.kind)
 				Button("Save") {
 					do {
 						marker.title = marker.title.trimmingCharacters(in: .whitespacesAndNewlines)

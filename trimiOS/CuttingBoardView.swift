@@ -4,23 +4,6 @@ import Combine
 import SwiftUI
 import UIKit
 
-struct EditorMenuAction: Identifiable {
-	let title: String
-	let perform: () -> Void
-	var id: String { title }
-
-	init(_ title: String, _ perform: @escaping () -> Void) {
-		self.title = title
-		self.perform = perform
-	}
-
-	static func buttons(_ actions: [Self]) -> some View {
-		ForEach(actions) { action in
-			Button(action.title, action: action.perform)
-		}
-	}
-}
-
 extension View {
 	func editorFieldLabel(_ label: String) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
@@ -308,8 +291,8 @@ struct CuttingBoardView: View {
 			}
 			EditorCommandRow {
 				let actions = editCommands(fromMenu: true)
-				Menu { EditorMenuAction.buttons(actions) } label: { Text("Edit Actions") }
-					.editorMenuActions("Edit Actions", actions)
+				EditorMenuButton(title: "Edit Actions", actions: actions)
+					.accessibilityLabel("Edit Actions")
 					.sheet(isPresented: $showingCompositing, onDismiss: { editActionsFocused = true }) { projectActions?.compositingSheet?() }
 					.sheet(isPresented: $showingWaveformExport, onDismiss: { editActionsFocused = true }) { WaveformExportSheet(session: session) }
 					.accessibilityFocused($editActionsFocused)
@@ -321,8 +304,7 @@ struct CuttingBoardView: View {
 						editActionsFocused = true
 					}) { editorSheet($0) }
 				if !session.canUndo && session.canRedo {
-					Menu { Button("Redo") { session.redo() } } label: { Text("Undo") }
-						.accessibilityAction(named: "Redo") { session.redo() }
+					EditorMenuButton(title: "Undo", actions: [EditorMenuAction("Redo") { session.redo() }])
 				} else {
 					Button { session.undo() } label: { Text("Undo") }
 						.accessibilityActions {
@@ -802,12 +784,10 @@ private struct ClipExportView: View {
 					Button("Save Changes to Original") { destination = .original }
 						.disabled(!session.canSaveOriginal)
 					if session.hasVideo {
-						Menu("Save as New Clip") {
-							Button("Export to Photo Library") { destination = .photos }
-							Button("Export to Files") { destination = .files }
-						}
-						.accessibilityAction(named: "Export to Photo Library") { destination = .photos }
-						.accessibilityAction(named: "Export to Files") { destination = .files }
+						EditorMenuButton(title: "Save as New Clip", actions: [
+							EditorMenuAction("Export to Photo Library") { destination = .photos },
+							EditorMenuAction("Export to Files") { destination = .files }
+						], prominent: false)
 					} else {
 						Button("Save as New Clip") { destination = .files }
 					}

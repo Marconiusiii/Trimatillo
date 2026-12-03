@@ -47,12 +47,9 @@ struct MixerView: View {
 			stereoSlider("Pan", key: \.pan, range: -1...1)
 			stereoSlider("Stereo Balance", key: \.balance, range: -1...1)
 			stereoSlider("Stereo Width", key: \.width, range: 0...2)
-			Picker("Channel Routing", selection: Binding(get: { stereo.routing }, set: { routing in
+			EditorSelectionPicker("Channel Routing", selection: Binding(get: { stereo.routing }, set: { routing in
 				changeStereo(\.routing, to: routing, action: "Channel Routing", commit: true)
-			})) {
-				ForEach(TrackChannelRouting.allCases) { route in Text(route.title).tag(route) }
-			}
-			.pickerStyle(.menu)
+			}), options: Array(TrackChannelRouting.allCases), label: { $0.title })
 			.frame(minHeight: 48)
 			Button("Reset Track Mix") {
 				var next = project

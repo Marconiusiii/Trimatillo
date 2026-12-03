@@ -93,7 +93,7 @@ struct TimelineShiftView: View {
 	var body: some View {
 		NavigationStack {
 			Form {
-				Picker("Direction", selection: $later) { Text("Earlier").tag(false); Text("Later").tag(true) }
+				EditorSelectionPicker("Direction", selection: $later, options: [false, true], label: { $0 ? "Later" : "Earlier" })
 				TextField("", text: $seconds).keyboardType(.decimalPad).focused($typing).editorFieldLabel("Seconds")
 				Button("Shift") {
 					let input = seconds.trimmingCharacters(in: .whitespacesAndNewlines)

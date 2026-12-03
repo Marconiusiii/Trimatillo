@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-enum EditorSelectionMenuTokens {
+enum EditorMenuTokens {
 	static let minimumButtonSize: CGFloat = 44
 	static let minimumRowHeight: CGFloat = 48
 	static let labelSpacing: CGFloat = 12
@@ -32,9 +32,9 @@ struct EditorSelectionMenu<Selection: Hashable>: UIViewRepresentable {
 	}
 
 	func sizeThatFits(_ proposal: ProposedViewSize, uiView: EditorSelectionButton, context: Context) -> CGSize? {
-		let width = max(EditorSelectionMenuTokens.minimumButtonSize, proposal.width ?? uiView.intrinsicContentSize.width)
+		let width = max(EditorMenuTokens.minimumButtonSize, proposal.width ?? uiView.intrinsicContentSize.width)
 		let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-		return CGSize(width: min(width, max(EditorSelectionMenuTokens.minimumButtonSize, size.width)), height: max(EditorSelectionMenuTokens.minimumButtonSize, size.height))
+		return CGSize(width: min(width, max(EditorMenuTokens.minimumButtonSize, size.width)), height: max(EditorMenuTokens.minimumButtonSize, size.height))
 	}
 
 	static func dismantleUIView(_ button: EditorSelectionButton, coordinator: ()) {
@@ -42,14 +42,12 @@ struct EditorSelectionMenu<Selection: Hashable>: UIViewRepresentable {
 	}
 }
 
-final class EditorSelectionButton: UIButton {
+final class EditorSelectionButton: EditorMenuControl {
 	private var options: [EditorSelectionMenuOption] = []
 	private var selection: AnyHashable?
 	private var menuOptions: [EditorSelectionMenuOption] = []
 	private var menuSelection: AnyHashable?
 	private var choose: ((AnyHashable) -> Void)?
-	private var menuOpen = false
-	private var focusReturnID: UUID?
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
@@ -80,7 +78,7 @@ final class EditorSelectionButton: UIButton {
 
 	private func refreshMenu() {
 		// Keep UIKit's presented menu intact while selection and tint changes reach SwiftUI.
-		guard !menuOpen, menuOptions != options || menuSelection != selection else { return }
+		guard !menuIsOpen, menuOptions != options || menuSelection != selection else { return }
 		menuOptions = options
 		menuSelection = selection
 		menu = UIMenu(options: .singleSelection, children: options.map { value in
@@ -94,49 +92,10 @@ final class EditorSelectionButton: UIButton {
 		})
 	}
 
-	func cancelFocusReturn() {
-		focusReturnID = nil
+	override func cancelFocusReturn() {
+		super.cancelFocusReturn()
 		choose = nil
 	}
 
-	override func didMoveToWindow() {
-		super.didMoveToWindow()
-		if window == nil { focusReturnID = nil }
-	}
-
-	override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
-		menuOpen = true
-		focusReturnID = UIAccessibility.isVoiceOverRunning ? UUID() : nil
-		super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
-	}
-
-	override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
-		super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-		let expectedID = focusReturnID
-		let completion = { [weak self] in
-			guard let self else { return }
-			self.menuOpen = false
-			self.refreshMenu()
-			guard let expectedID, self.focusReturnID == expectedID else { return }
-			self.focusReturnID = nil
-			guard UIAccessibility.isVoiceOverRunning, self.isEnabled,
-				let window = self.window, window.isKeyWindow,
-				window.windowScene?.activationState == .foregroundActive else { return }
-			var ancestor: UIView? = self
-			while let view = ancestor {
-				guard !view.isHidden, view.alpha > 0 else { return }
-				ancestor = view.superview
-			}
-			var responder: UIResponder? = self
-			while let current = responder {
-				if let controller = current as? UIViewController,
-					controller.isBeingDismissed || controller.presentedViewController != nil { return }
-				responder = current.next
-			}
-			self.accessibilityValue = self.options.first { $0.id == self.selection }?.title
-			UIAccessibility.post(notification: .layoutChanged, argument: self)
-		}
-		if let animator { animator.addCompletion(completion) } else { completion() }
-	}
+	override func menuDidClose() { refreshMenu() }
 }
-

@@ -19,12 +19,12 @@ struct EditorSelectionPicker<Selection: Hashable>: View {
 	var body: some View {
 		HStack {
 			Text(title).accessibilityHidden(true)
-			Spacer(minLength: EditorSelectionMenuTokens.labelSpacing)
+			Spacer(minLength: EditorMenuTokens.labelSpacing)
 			EditorSelectionMenu(title: title, selection: $selection, options: options, label: label, tint: color.accent)
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityHint(Text(hint))
 		}
-		.frame(minHeight: EditorSelectionMenuTokens.minimumRowHeight)
+		.frame(minHeight: EditorMenuTokens.minimumRowHeight)
 	}
 }
 

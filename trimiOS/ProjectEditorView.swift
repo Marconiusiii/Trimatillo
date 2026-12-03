@@ -115,6 +115,8 @@ struct ProjectEditorView: View {
 	@State private var dropAfter = false
 	@State private var dragging: Set<UUID> = []
 	@State private var generatorRequest: GeneratorRequest?
+	@State private var generatorConfirmation: String?
+	@State private var generatorDismissed = false
 	@State private var effects: TimelineTrack?
 	@State private var transitionRequest: ProjectTransitionRequest?
 	@State private var transitionChanged = false
@@ -190,6 +192,15 @@ struct ProjectEditorView: View {
 				descriptionProjectID = project.id
 			}
 		}
+		.task(id: readyGeneratorConfirmation) { @MainActor in
+			guard let message = readyGeneratorConfirmation else { return }
+			// Let the existing return-focus update reach the interface before speech.
+			await Task.yield()
+			guard !Task.isCancelled, readyGeneratorConfirmation == message else { return }
+			generatorConfirmation = nil
+			let speech = NSAttributedString(string: message, attributes: [.accessibilitySpeechQueueAnnouncement: true])
+			UIAccessibility.post(notification: .announcement, argument: speech)
+		}
 		.onChange(of: playback.failure) { _, message in
 			if let message { error = message; playback.failure = nil }
 		}
@@ -254,8 +265,8 @@ struct ProjectEditorView: View {
 				}
 				ToolbarItem(placement: .topBarTrailing) {
 					let actions = projectActions
-					Menu("Project Actions") { EditorMenuAction.buttons(actions) }
-						.editorMenuActions("Project Actions", actions)
+					EditorMenuButton(title: "Project Actions", actions: actions, prominent: false)
+						.accessibilityLabel("Project Actions")
 						.accessibilityFocused($focus, equals: "projectActions")
 				}
 			}
@@ -568,12 +579,8 @@ struct ProjectEditorView: View {
 					EditorMenuAction("Rename Media") { beginRename(source) },
 					deleteAction(source, rowID: source.id.uuidString)
 				] + (source.generator == nil ? [EditorMenuAction("Reconnect from Files") { pick(source.id, files: true) }, EditorMenuAction("Reconnect from Photos") { pick(source.id, files: false) }] : [])
-				Menu { EditorMenuAction.buttons(actions) } label: {
-					Label(source.displayName, systemImage: source.mediaType.symbol)
-						.editorTouchRow(alignment: .leading)
-				}
-				.contextMenu { EditorMenuAction.buttons(actions) }
-				.editorMenuActions(source.mediaType.label(for: source.displayName), actions)
+				EditorMenuButton(title: source.displayName, actions: actions, symbol: source.mediaType.symbol, prominent: false)
+				.accessibilityLabel(source.mediaType.label(for: source.displayName))
 				.accessibilityFocused($focus, equals: source.id.uuidString)
 				.task(id: importFocus) {
 					guard importFocus == source.id, !loading else { return }
@@ -593,8 +600,8 @@ struct ProjectEditorView: View {
 		.padding(12)
 		.background(EditorTheme.surface, in: RoundedRectangle(cornerRadius: 12))
 		let markerActions = [EditorMenuAction("Add Marker") { addProjectMarker(.marker) }, EditorMenuAction("Add Chapter") { addProjectMarker(.chapter) }]
-		Menu { EditorMenuAction.buttons(markerActions) } label: { Text("Markers").editorTouchRow(alignment: .leading) }
-		.editorMenuActions("Markers", markerActions)
+		EditorMenuButton(title: "Markers", actions: markerActions, prominent: false)
+		.accessibilityLabel("Markers")
 		.accessibilityFocused($focus, equals: "markers")
 		TimelineChooser(selection: Binding(get: { pendingEditorTrack ?? activeTrack }, set: selectEditorTrack), options: project.editorTimelines, title: \.title)
 			.id("editor-timeline-chooser")
@@ -736,14 +743,9 @@ struct ProjectEditorView: View {
 			let actions = entryActions(row)
 			let mediaType: ProjectMediaType = editorTimeline == .markers && project.markers?.first(where: { $0.id == row.id })?.kind == .chapter ? .chapter : editorTimeline.mediaType
 			let position = editorTimeline == .markers ? time(row.start) : time(row.start) + " to " + time(row.end)
-			Menu { EditorMenuAction.buttons(actions) } label: {
-				VStack(alignment: .leading) {
-					Label(row.name, systemImage: mediaType.symbol)
-					Text(position).font(.subheadline)
-				}.editorTouchRow(alignment: .leading)
-			}
-			.contextMenu { EditorMenuAction.buttons(actions) }
-			.editorMenuActions(mediaType.label(for: row.name), actions)
+			EditorMenuButton(title: row.name, actions: actions,
+				subtitle: (selectedEntries.contains(row.id) ? "Selected, " : "") + position, symbol: mediaType.symbol, prominent: false)
+			.accessibilityLabel(mediaType.label(for: row.name))
 			.accessibilityValue((selectedEntries.contains(row.id) ? "Selected, " : "") + position)
 			.focused($keyboardClip, equals: row.id.uuidString)
 			.accessibilityFocused($focus, equals: row.id.uuidString)
@@ -754,11 +756,8 @@ struct ProjectEditorView: View {
 		let actions = [EditorMenuAction("Shift Track") {
 			openShift(entryShift(Set(project.editorRows(editorTimeline).map(\.id)), title: "Shift Track"), trigger: editorTimeline.id)
 		}]
-		Menu { EditorMenuAction.buttons(actions) } label: {
-			Text(editorTimeline.title).editorTouchRow(alignment: .leading)
-		}
-		.editorMenuActions(editorTimeline.title, actions)
-		.contextMenu { EditorMenuAction.buttons(actions) }
+		EditorMenuButton(title: editorTimeline.title, actions: actions, prominent: false)
+		.accessibilityLabel(editorTimeline.title)
 		.accessibilityAddTraits(.isHeader)
 		.accessibilityFocused($focus, equals: editorTimeline.id)
 	}
@@ -789,19 +788,11 @@ struct ProjectEditorView: View {
 
 	@ViewBuilder private func trackHeading(_ track: TimelineTrack) -> some View {
 		let actions = trackActions(track)
-		Menu { EditorMenuAction.buttons(actions) } label: {
-			HStack {
-				Text(track.title)
-				Image(systemName: "chevron.down").accessibilityHidden(true)
-			}
-			.padding(.horizontal, 12)
-			.editorTouchRow(alignment: .leading)
-		}
+		EditorMenuButton(title: track.title, actions: actions, symbol: "chevron.down", prominent: false)
 			.accessibilityAddTraits(.isHeader)
-			.contextMenu { EditorMenuAction.buttons(actions) }
 			.accessibilityFocused($focus, equals: track.id)
 			.dropDestination(for: String.self) { items, _ in drop(items, on: track, beside: nil, after: true) }
-			.editorMenuActions(track.title, actions)
+			.accessibilityLabel(track.title)
 	}
 
 	private var timelinePoints: [CMTime] {
@@ -875,11 +866,11 @@ struct ProjectEditorView: View {
 				}
 				.buttonStyle(EditorButtonStyle())
 				.fixedSize(horizontal: false, vertical: true)
-				Menu {
-					Button("Undo") { history(back: true) }.disabled(undo.isEmpty)
-					Button("Redo") { history(back: false) }.disabled(redo.isEmpty)
-				} label: { Text("Undo") }
-				.editorMenuActions("Undo", historyActions)
+				EditorMenuButton(title: "Undo", actions: [
+					EditorMenuAction("Undo", enabled: !undo.isEmpty) { history(back: true) },
+					EditorMenuAction("Redo", enabled: !redo.isEmpty) { history(back: false) }
+				])
+				.accessibilityLabel("Undo")
 				.disabled(undo.isEmpty && redo.isEmpty)
 				.buttonStyle(EditorButtonStyle())
 				.fixedSize(horizontal: false, vertical: true)
@@ -1075,22 +1066,13 @@ struct ProjectEditorView: View {
 		let rowID = "transition/" + track.id + "/" + effect.id.uuidString
 		let duration = effect.seconds.formatted(.number.precision(.fractionLength(0...3)))
 		let value = (track.id != effect.trackID ? "Linked audio, " : "") + "Duration " + duration + " seconds"
-		return Button { editTransition(effect, track: track) } label: {
-			VStack(alignment: .leading, spacing: 2) {
-				Text(title)
-				Text(context).font(.subheadline)
-			}
-			.fixedSize(horizontal: false, vertical: true)
-			.padding(.horizontal, 6)
-			.frame(minHeight: 48)
-			.containerRelativeFrame(.horizontal) { width, _ in max(120, width / CGFloat(count)) }
-			.background(.quaternary, in: RoundedRectangle(cornerRadius: 8).inset(by: 2))
-		}
-		.buttonStyle(.plain)
+		return EditorMenuButton(title: title, actions: [
+			EditorMenuAction("Edit Transition") { editTransition(effect, track: track) }
+		], subtitle: context, prominent: false, primaryAction: { editTransition(effect, track: track) })
+		.containerRelativeFrame(.horizontal) { width, _ in max(120, width / CGFloat(count)) }
+		.background(.quaternary, in: RoundedRectangle(cornerRadius: 8).inset(by: 2))
 		.accessibilityLabel(title + ", " + context)
 		.accessibilityValue(Text(value))
-		.accessibilityAction(named: "Edit Transition") { editTransition(effect, track: track) }
-		.contextMenu { Button("Edit Transition") { editTransition(effect, track: track) } }
 		.focused($keyboardClip, equals: rowID)
 		.accessibilityFocused($focus, equals: rowID)
 	}
@@ -1220,22 +1202,12 @@ struct ProjectEditorView: View {
 		let mediaType: ProjectMediaType = track.kind == .audio ? .audio : source.mediaType
 		let rowID = (linked ? "linked/" : "") + clip.id.uuidString
 		let actions = clipActions(clip, source: source, rowID: rowID, linked: linked)
-		return Menu {
-			EditorMenuAction.buttons(actions)
-		} label: {
-			HStack {
-				if marked.contains(clip.id) { Image(systemName: "checkmark").accessibilityHidden(true) }
-				Label(name, systemImage: mediaType.symbol)
-			}
-			.padding(.horizontal, 6)
-			.frame(minHeight: 48)
-			.containerRelativeFrame(.horizontal) { width, _ in max(120, width / CGFloat(count)) }
-			.background(.quaternary, in: RoundedRectangle(cornerRadius: 8).inset(by: 2))
-			.contentShape(Rectangle())
-		}
+		return EditorMenuButton(title: name, actions: actions, subtitle: marked.contains(clip.id) ? "Selected" : nil,
+			symbol: mediaType.symbol, prominent: false)
+		.containerRelativeFrame(.horizontal) { width, _ in max(120, width / CGFloat(count)) }
+		.background(.quaternary, in: RoundedRectangle(cornerRadius: 8).inset(by: 2))
 		.buttonStyle(.plain)
 		.accessibilityValue((linked ? "Linked audio, " : "") + (marked.contains(clip.id) ? "Selected, " : "") + "Start " + time(clip.start.time) + ", duration " + time(clip.duration))
-		.contextMenu { EditorMenuAction.buttons(actions) }
 		.focused($keyboardClip, equals: rowID)
 		.accessibilityFocused($focus, equals: rowID)
 		.draggable(payload(for: clip))
@@ -1244,7 +1216,7 @@ struct ProjectEditorView: View {
 			guard let destination = project.tracks.first(where: { $0.id == clip.trackID }) else { return false }
 			return drop(items, on: destination, beside: clip.id, after: after)
 		})
-		.editorMenuActions(mediaType.label(for: name), actions)
+		.accessibilityLabel(mediaType.label(for: name))
 	}
 
 	private func openShift(_ request: TimelineShiftRequest, trigger row: String) {
@@ -1479,14 +1451,11 @@ struct ProjectEditorView: View {
 	}
 
 	private func sourcePicker(_ title: String, source: UUID?) -> some View {
-		Menu {
-			Button("Photo Library") { pick(source, files: false, media: .photos) }
-			Button("Video Library") { pick(source, files: false, media: .videos) }
-			Button("Files") { pick(source, files: true) }
-		} label: { Text(title).editorTouchRow(alignment: .leading) }
-		.accessibilityAction(named: "Photo Library") { pick(source, files: false, media: .photos) }
-		.accessibilityAction(named: "Video Library") { pick(source, files: false, media: .videos) }
-		.accessibilityAction(named: "Files") { pick(source, files: true) }
+		EditorMenuButton(title: title, actions: [
+			EditorMenuAction("Photo Library") { pick(source, files: false, media: .photos) },
+			EditorMenuAction("Video Library") { pick(source, files: false, media: .videos) },
+			EditorMenuAction("Files") { pick(source, files: true) }
+		], prominent: false)
 		.accessibilityFocused($focus, equals: "import")
 	}
 
@@ -1559,16 +1528,26 @@ struct ProjectEditorView: View {
 	}
 
 	private func generatorSheet(_ request: GeneratorRequest) -> some View {
-		GeneratorEditorView(project: project, request: request) { next, action in
+		GeneratorEditorView(project: project, request: request) { next, action, confirmation in
 			try save(next, action: action)
+			generatorConfirmation = confirmation
 			if !directTouch && preparingTimeline { placementFocus = trigger }
 		}
 	}
 
 	private func finishGenerator() {
-		if directTouch { returnMessage = directTouchReturnMessage() }
-		else if preparingTimeline { placementFocus = trigger }
-		else { focus = trigger }
+		generatorDismissed = true
+		if directTouch {
+			returnMessage = directTouchReturnMessage(after: generatorConfirmation)
+			generatorConfirmation = nil
+		} else {
+			if preparingTimeline { placementFocus = trigger }
+			else { focus = trigger }
+		}
+	}
+
+	private var readyGeneratorConfirmation: String? {
+		generatorDismissed && !directTouch && !preparingTimeline ? generatorConfirmation : nil
 	}
 
 	private func openGenerator(track: TimelineTrack? = nil, source: ProjectMediaSource? = nil, clip: ProjectPlacement? = nil, rowID: String = "generator") {
@@ -1577,6 +1556,8 @@ struct ProjectEditorView: View {
 		}
 		playback.releaseAudio()
 		trigger = rowID
+		generatorConfirmation = nil
+		generatorDismissed = false
 		generatorRequest = GeneratorRequest(track: destination, time: playback.position, source: source, clip: clip)
 	}
 
@@ -2392,21 +2373,19 @@ private struct TrackEffectsSheet: View {
 					slider("Volume", value: $volume, range: 0...Double(EditingProject.maximumMixerLevel), step: 0.01,
 						reading: volume.formatted(.percent.precision(.fractionLength(0))))
 					if track.kind == .audio {
-						Menu {
-							Button("Match Loudness") {
+						EditorMenuButton(title: "Effects", actions: [
+							EditorMenuAction("Match Loudness", enabled: effects.loudness == nil) {
 								effects.loudness = .init()
 								bypass = false
 								measuring = preview.ready
 								pickerFocused = true
-							}.disabled(effects.loudness != nil)
-							Button("Even Out Volume") {
+							},
+							EditorMenuAction("Even Out Volume", enabled: effects.smoothing == nil) {
 								effects.smoothing = .init()
 								bypass = false
 								pickerFocused = true
-							}.disabled(effects.smoothing != nil)
-						} label: {
-							Text("Effects").editorTouchRow(alignment: .leading)
-						}
+							}
+						], prominent: false)
 						.accessibilityFocused($pickerFocused)
 					}
 				}
@@ -2604,15 +2583,11 @@ private struct PlacementSheet: View {
 					placementChoice("Insert and Split at Playhead", method: "Split")
 				} else {
 					if !directTouch {
-						Picker("Placement", selection: $method) {
-							ForEach(["New Track", "Overwrite", "Split"], id: \.self) { Text($0) }
-						}
+						EditorSelectionPicker("Placement", selection: $method, options: ["New Track", "Overwrite", "Split"], label: { $0 })
 					}
 					if method == "New Track" { TextField("", text: $name).focused($namingTrack).editorFieldLabel("Track Name") }
 					else {
-						Picker("Destination Track", selection: Binding(get: { destination.id }, set: { id in if let track = tracks.first(where: { $0.id == id }) { destination = track } })) {
-							ForEach(tracks) { Text($0.title).tag($0.id) }
-						}
+						EditorSelectionPicker("Destination Track", selection: Binding(get: { destination.id }, set: { id in if let track = tracks.first(where: { $0.id == id }) { destination = track } }), options: tracks.map(\.id), label: { id in tracks.first { $0.id == id }?.title ?? "" })
 					}
 					if offersAudio { Toggle("Include Clip Audio", isOn: $includeAudio) }
 				}

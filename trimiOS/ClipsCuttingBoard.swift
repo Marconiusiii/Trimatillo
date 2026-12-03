@@ -157,10 +157,10 @@ struct ClipsCuttingBoardView: View {
 							Button("Mark Out") { marker(false) }.accessibilityValue(markOut.map(time) ?? "Not set")
 							Button("Jump to Time") { jump = true }.accessibilityFocused($focus, equals: "jump")
 							Button("Direct Touch Editor") { direct = true }.accessibilityFocused($focus, equals: "direct")
-							Menu("Edit Actions") { EditorMenuAction.buttons(editActions) }
-								.editorMenuActions("Edit Actions", editActions).accessibilityFocused($focus, equals: "edit")
-							Menu("Effects") { EditorMenuAction.buttons(effectActions) }
-								.editorMenuActions("Effects", effectActions).accessibilityFocused($focus, equals: "effects")
+							EditorMenuButton(title: "Edit Actions", actions: editActions)
+								.accessibilityLabel("Edit Actions").accessibilityFocused($focus, equals: "edit")
+							EditorMenuButton(title: "Effects", actions: effectActions)
+								.accessibilityLabel("Effects").accessibilityFocused($focus, equals: "effects")
 							Button("Undo") { history(back: true) }.accessibilityAction(named: "Redo") { history(back: false) }
 							Button("Save Changes", action: commit)
 						}.editorListMargins()

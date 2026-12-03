@@ -33,15 +33,9 @@ struct WaveformExportSheet: View {
 		NavigationStack {
 			Form {
 				TextField("", text: $name).focused($typing).submitLabel(.done).onSubmit { typing = false }.editorFieldLabel("Filename")
-				Picker("Format", selection: $format) {
-					ForEach(WaveformImageFormat.allCases, id: \.self) { Text($0.title).tag($0) }
-				}.pickerStyle(.menu)
-				Picker("Waveform Height", selection: $options.height) {
-					ForEach(WaveformImageOptions.Height.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-				}.pickerStyle(.menu)
-				Picker("Sample Detail", selection: $options.detail) {
-					ForEach(WaveformImageOptions.Detail.allCases, id: \.self) { Text($0.title).tag($0) }
-				}.pickerStyle(.menu)
+				EditorSelectionPicker("Format", selection: $format, options: Array(WaveformImageFormat.allCases), label: { $0.title })
+				EditorSelectionPicker("Waveform Height", selection: $options.height, options: Array(WaveformImageOptions.Height.allCases), label: { $0.rawValue })
+				EditorSelectionPicker("Sample Detail", selection: $options.detail, options: Array(WaveformImageOptions.Detail.allCases), label: { $0.title })
 				Button("Export", action: export).accessibilityFocused($exportFocused)
 			}
 			.editorListMargins()
@@ -97,9 +91,9 @@ struct ClipMixerSheet: View {
 				stereo("Pan", key: \.pan, range: -1...1)
 				stereo("Stereo Balance", key: \.balance, range: -1...1)
 				stereo("Stereo Width", key: \.width, range: 0...2)
-				Picker("Channel Routing", selection: Binding(get: { session.clipMix.stereo.routing }, set: {
+				EditorSelectionPicker("Channel Routing", selection: Binding(get: { session.clipMix.stereo.routing }, set: {
 					var mix = session.clipMix; mix.stereo.routing = $0; session.setClipMix(mix, action: "Channel Routing", commit: true)
-				})) { ForEach(TrackChannelRouting.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu)
+				}), options: Array(TrackChannelRouting.allCases), label: { $0.title })
 				ClipMixSlider(title: "Master Volume", value: session.clipMix.masterDB, range: -60...12, step: 0.5, display: decibels) { value, commit in change(\.masterDB, value, "Master Volume", commit) }
 				Button("Reset Mix") { session.setClipMix(.neutral, action: "Reset Mix", commit: true); UIAccessibility.post(notification: .announcement, argument: "Mix reset") }
 			}

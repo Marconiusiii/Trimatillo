@@ -159,30 +159,20 @@ struct TransitionEditorView: View {
 							if fadeOut { duration("Fade Out Duration in Seconds", value: $outSeconds) }
 						} else {
 							if !request.between {
-								Picker("Position", selection: $edge) {
-									Text("Fade In").tag(ProjectTransition.Edge.intro)
-									Text("Fade Out").tag(ProjectTransition.Edge.outro)
-								}
+								EditorSelectionPicker("Position", selection: $edge, options: [.intro, .outro], label: { $0 == .intro ? "Fade In" : "Fade Out" })
 							} else {
-								Picker("Transition", selection: $style) {
-									ForEach(TransitionStyle.allCases.filter { $0 != .fade && (request.track.kind == .video || [.crossDissolve, .fadeOutIn].contains($0)) }) { style in
-										Text(style == .crossDissolve && request.track.kind == .audio ? "Cross Fade" : style.title).tag(style)
-									}
-								}
+								EditorSelectionPicker("Transition", selection: $style,
+									options: TransitionStyle.allCases.filter { $0 != .fade && (request.track.kind == .video || [.crossDissolve, .fadeOutIn].contains($0)) },
+									label: { $0 == .crossDissolve && request.track.kind == .audio ? "Cross Fade" : $0.title })
 								if style.supportsEase {
-									Picker("Easing", selection: $ease) {
-										ForEach(TransitionEase.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-									}
+									EditorSelectionPicker("Easing", selection: $ease)
 								}
 							}
 							duration("Duration in Seconds", value: $seconds)
 						}
 						if request.track.kind == .video { Toggle(request.quickFade ? "Fade Audio" : "Crossfade Audio", isOn: $includeAudio) }
 						if request.track.kind == .audio || includeAudio {
-							Picker("Audio Curve", selection: $equalPower) {
-								Text("Linear").tag(false)
-								Text("Equal Power").tag(true)
-							}
+							EditorSelectionPicker("Audio Curve", selection: $equalPower, options: [false, true], label: { $0 ? "Equal Power" : "Linear" })
 						}
 						if (project.transitions ?? []).contains(where: manages) {
 							Button("Remove Transition", role: .destructive) { removing = true }

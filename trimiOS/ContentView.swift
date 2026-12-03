@@ -204,12 +204,10 @@ private struct ClipSourceMenu: View {
 	let choose: (ClipSource) -> Void
 
 	var body: some View {
-		Menu {
-			Button("Photo Library") { choose(.photos) }
-			Button("Files") { choose(.files) }
-		} label: { Text(title).editorTouchRow() }
-		.accessibilityAction(named: "Photo Library") { choose(.photos) }
-		.accessibilityAction(named: "Files") { choose(.files) }
+		EditorMenuButton(title: title, actions: [
+			EditorMenuAction("Photo Library") { choose(.photos) },
+			EditorMenuAction("Files") { choose(.files) }
+		], filled: true)
 	}
 }
 

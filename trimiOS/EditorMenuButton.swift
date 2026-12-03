@@ -1,9 +1,17 @@
 import SwiftUI
 import UIKit
 
+// Use for app-owned command menus. Use EditorSelectionPicker for stored values.
+// A primaryAction keeps tap-to-open behavior and reserves the menu for long press.
+// Native custom actions expose the same enabled commands to assistive technology.
 struct EditorMenuButton: UIViewRepresentable {
 	let title: String
 	let actions: [EditorMenuAction]
+	var subtitle: String? = nil
+	var symbol: String? = nil
+	var prominent = true
+	var filled = false
+	var primaryAction: (() -> Void)? = nil
 	@Environment(\.isEnabled) private var enabled
 	@AppStorage("controlColor", store: EditorPreferences.shared) private var color = ControlColor.teal
 
@@ -12,23 +20,30 @@ struct EditorMenuButton: UIViewRepresentable {
 	}
 
 	func updateUIView(_ button: MenuButton, context: Context) {
-		button.configure(title: title, actions: actions, enabled: enabled, tint: UIColor(color.accent))
+		button.configure(title: title, actions: actions, subtitle: subtitle, symbol: symbol, prominent: prominent, filled: filled, primaryAction: primaryAction, enabled: enabled, tint: UIColor(color.accent), fill: UIColor(color.fill))
 	}
 
 	func sizeThatFits(_ proposal: ProposedViewSize, uiView: MenuButton, context: Context) -> CGSize? {
-		let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: uiView.traitCollection)
-		let width = max(48, proposal.width ?? ceil((title as NSString).size(withAttributes: [.font: font]).width) + 20)
-		let size = (title as NSString).boundingRect(with: CGSize(width: max(1, width - 20), height: .greatestFiniteMagnitude),
-			options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil)
-		return CGSize(width: width, height: max(48, ceil(size.height) + 12))
+		let width = max(EditorMenuTokens.minimumButtonSize, proposal.width ?? uiView.intrinsicContentSize.width)
+		let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+		return CGSize(width: width, height: max(EditorMenuTokens.minimumRowHeight, size.height))
 	}
 
-	final class MenuButton: UIButton {
+	static func dismantleUIView(_ button: MenuButton, coordinator: ()) { button.cancelFocusReturn() }
+
+	final class MenuButton: EditorMenuControl {
 		private var actions: [EditorMenuAction] = []
-		private var menuTitles: [String] = []
-		private var selectedAction = false
-		private var returnFocus = false
-		private var menuVisible = false
+		private var menuState: [ActionState] = []
+		private var pendingAction: (() -> Void)?
+		private var primaryAction: (() -> Void)?
+		private var prominent = true
+		private var filled = false
+		private struct ActionState: Equatable {
+			let id: String
+			let title: String
+			let enabled: Bool
+			let destructive: Bool
+		}
 		private let face = CAGradientLayer()
 		private let bevel = CAGradientLayer()
 		private let bevelMask = CAShapeLayer()
@@ -42,9 +57,11 @@ struct EditorMenuButton: UIViewRepresentable {
 			appearance.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
 			appearance.titleAlignment = .center
 			appearance.titleLineBreakMode = .byWordWrapping
+			appearance.subtitleLineBreakMode = .byWordWrapping
 			configuration = appearance
 			titleLabel?.numberOfLines = 0
 			titleLabel?.adjustsFontForContentSizeCategory = true
+			addTarget(self, action: #selector(activatePrimary), for: .primaryActionTriggered)
 			face.cornerRadius = 4
 			face.cornerCurve = .continuous
 			layer.insertSublayer(face, at: 0)
@@ -60,37 +77,81 @@ struct EditorMenuButton: UIViewRepresentable {
 
 		required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
-		func configure(title: String, actions: [EditorMenuAction], enabled: Bool, tint: UIColor) {
+		func configure(title: String, actions: [EditorMenuAction], subtitle: String?, symbol: String?, prominent: Bool, filled: Bool, primaryAction: (() -> Void)?, enabled: Bool, tint: UIColor, fill: UIColor) {
 			self.actions = actions
+			self.primaryAction = primaryAction
+			self.prominent = prominent
+			self.filled = filled
+			if filled {
+				configuration = .filled()
+				configuration?.buttonSize = .large
+				configuration?.titleLineBreakMode = .byWordWrapping
+				configuration?.baseBackgroundColor = fill
+			}
+			showsMenuAsPrimaryAction = primaryAction == nil
 			isEnabled = enabled
 			tintColor = tint
-			if configuration?.title != title { configuration?.title = title }
-			let titles = actions.map(\.title)
-			if menuTitles != titles {
-				menuTitles = titles
-				menu = UIMenu(children: titles.map { name in
-					UIAction(title: name) { [weak self] _ in self?.performAction(named: name) }
-				})
-				accessibilityCustomActions = titles.map { name in
-					UIAccessibilityCustomAction(name: name) { [weak self] _ in
-						guard let self, self.isEnabled else { return false }
-						self.performAction(named: name)
-						return true
-					}
+			accessibilityLabel = title
+			configuration?.title = title
+			configuration?.subtitle = subtitle
+			configuration?.image = symbol.flatMap { UIImage(systemName: $0) }
+			configuration?.imagePadding = EditorMenuTokens.labelSpacing
+			configuration?.titleAlignment = prominent ? .center : .leading
+			contentHorizontalAlignment = prominent ? .center : .leading
+			face.isHidden = !prominent || filled
+			bevel.isHidden = !prominent || filled
+			outline.isHidden = !prominent || filled
+			refreshMenu()
+			accessibilityCustomActions = actions.filter(\.enabled).map { action in
+				UIAccessibilityCustomAction(name: action.title) { [weak self] _ in
+					guard let self, self.isEnabled else { return false }
+					self.performAction(id: action.id)
+					return true
 				}
 			}
 			setNeedsUpdateConfiguration()
+			invalidateIntrinsicContentSize()
 		}
 
-		private func performAction(named name: String) {
-			selectedAction = true
-			actions.first { $0.title == name }?.perform()
+		private func refreshMenu() {
+			let state = actions.map { ActionState(id: $0.id, title: $0.title, enabled: $0.enabled, destructive: $0.destructive) }
+			guard !menuIsOpen, menuState != state else { return }
+			menuState = state
+			menu = UIMenu(children: actions.map { action in
+				var attributes: UIMenuElement.Attributes = []
+				if !action.enabled { attributes.insert(.disabled) }
+				if action.destructive { attributes.insert(.destructive) }
+				return UIAction(title: action.title, attributes: attributes) { [weak self] _ in self?.performAction(id: action.id) }
+			})
+		}
+
+		@objc private func activatePrimary() { primaryAction?() }
+
+		private func performAction(id: String) {
+			guard let action = actions.first(where: { $0.id == id && $0.enabled }) else { return }
+			if menuIsOpen { pendingAction = action.perform }
+			else { action.perform() }
+		}
+
+		override func cancelFocusReturn() {
+			super.cancelFocusReturn()
+			pendingAction = nil
+		}
+
+		override func menuWillOpen() { setNeedsLayout() }
+		override func menuDidClose() {
+			refreshMenu()
+			setNeedsLayout()
+			let action = pendingAction
+			pendingAction = nil
+			// Execute only after UIKit has finished dismissing its menu.
+			if window != nil { action?() }
 		}
 
 		override func updateConfiguration() {
 			super.updateConfiguration()
 			let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
-			let ink = isEnabled ? tintColor : UIColor(EditorTheme.disabledInk)
+			let ink = isEnabled ? (filled ? UIColor.white : tintColor) : UIColor(EditorTheme.disabledInk)
 			configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var result = attributes
 				result.font = font
@@ -103,7 +164,7 @@ struct EditorMenuButton: UIViewRepresentable {
 		override func layoutSubviews() {
 			super.layoutSubviews()
 			let highContrast = traitCollection.accessibilityContrast == .high
-			let pressed = isHighlighted || menuVisible
+			let pressed = isHighlighted || menuIsOpen
 			CATransaction.begin()
 			CATransaction.setDisableActions(true)
 			face.frame = bounds.insetBy(dx: 2, dy: 2)
@@ -125,26 +186,5 @@ struct EditorMenuButton: UIViewRepresentable {
 			CATransaction.commit()
 		}
 
-		override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
-			selectedAction = false
-			returnFocus = UIAccessibility.isVoiceOverRunning
-			menuVisible = true
-			super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
-			setNeedsLayout()
-		}
-
-		override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
-			super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-			let completion = { [weak self] in
-				guard let self else { return }
-				self.menuVisible = false
-				self.setNeedsLayout()
-				defer { self.returnFocus = false }
-				guard self.returnFocus, !self.selectedAction, UIAccessibility.isVoiceOverRunning,
-					self.window != nil, !self.isHidden, self.isEnabled else { return }
-				UIAccessibility.post(notification: .layoutChanged, argument: self)
-			}
-			if let animator { animator.addCompletion(completion) } else { completion() }
-		}
 	}
 }
